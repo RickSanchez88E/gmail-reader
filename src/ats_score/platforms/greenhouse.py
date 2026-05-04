@@ -16,7 +16,7 @@ from ats_score.layers.risk import (
 )
 from ats_score.layers.section import SectionLayer
 from ats_score.layers.semantic import SemanticLayer
-from ats_score.platforms.base import PlatformScorer, compute_config_hash
+from ats_score.platforms.base import PlatformScorer
 from ats_score.schemas import (
     JobDescription,
     LayerScore,
@@ -320,11 +320,11 @@ class GreenhouseScorer(PlatformScorer):
         text_lower = text.lower()
         if re.search(r"ph\.?d\.?|doctorate|doctoral", text_lower):
             return "phd"
-        if re.search(r"master['’]s?|ms\b|m\.s\.|mba", text_lower):
+        if re.search(r"master['’]?s?|ms\b|m\.s\.|mba", text_lower):
             return "master"
-        if re.search(r"bachelor['’]s?|bs\b|b\.s\.|ba\b|b\.a\.|undergraduate", text_lower):
+        if re.search(r"bachelor['’]?s?|bs\b|b\.s\.|ba\b|b\.a\.|undergraduate", text_lower):
             return "bachelor"
-        if re.search(r"associate['’]s?|a\.?a\.?s?\b", text_lower):
+        if re.search(r"associate['’]?s?|a\.?a\.?s?\b", text_lower):
             return "associate"
         if re.search(r"high\s*school|ged", text_lower):
             return "high_school"
