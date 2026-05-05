@@ -396,7 +396,7 @@ class TestGreenhouseScoreCap:
 
 class TestGreenhouseConfig:
     def test_config_defaults(self, greenhouse_scorer):
-        assert greenhouse_scorer.config.scorer_version == "1.0.0"
+        assert greenhouse_scorer.config.scorer_version == "1.1.0"
         assert greenhouse_scorer.config.weights["section_skills"] == 0.14
         assert greenhouse_scorer.config.weights["semantic"] == 0.30
         assert greenhouse_scorer.config.weights["title"] == 0.15

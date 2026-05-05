@@ -131,7 +131,7 @@ class TestTaleoEdgeCases:
         assert len(result.matched_evidence) == 0
 
     def test_config_is_available(self, taleo_scorer):
-        assert taleo_scorer.config.scorer_version == "1.0.0"
+        assert taleo_scorer.config.scorer_version == "1.1.0"
         assert taleo_scorer.config.weights["required"] == 0.70
 
 

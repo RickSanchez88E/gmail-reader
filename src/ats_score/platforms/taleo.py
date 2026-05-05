@@ -19,11 +19,11 @@ from ats_score.layers.risk import detect_keyword_gap
 from ats_score.extract import extract_keywords
 
 TALEO_CONFIG = ScorerConfig(
-    scorer_version="1.0.0",
+    scorer_version="1.1.0",
     weights={"required": 0.70, "preferred": 0.20, "bm25_chunk": 0.10},
     thresholds={
-        "min_keyword_coverage": 0.65,
-        "high_risk_coverage": 0.30,
+        "min_keyword_coverage": 0.50,
+        "high_risk_coverage": 0.20,
     },
     risk_rules={"keyword_gap": True},
     risk_severity_map={"keyword_gap": "high"},

@@ -25,7 +25,7 @@ from ats_score.schemas import (
 )
 
 WORKDAY_CONFIG = ScorerConfig(
-    scorer_version="1.0.0",
+    scorer_version="1.1.0",
     weights={"skills": 0.25, "semantic": 0.50, "title": 0.25},
     thresholds={
         "min_title_score": 0.4,

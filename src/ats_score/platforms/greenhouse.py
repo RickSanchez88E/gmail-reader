@@ -30,7 +30,7 @@ from ats_score.schemas import (
 )
 
 GREENHOUSE_CONFIG = ScorerConfig(
-    scorer_version="1.0.0",
+    scorer_version="1.1.0",
     weights={
         "section_skills": 0.14,
         "section_experience": 0.17,
