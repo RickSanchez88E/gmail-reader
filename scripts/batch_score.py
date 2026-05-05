@@ -179,7 +179,36 @@ def main():
         print(f"{platform.value:25s} {len(scores):>6d} {mn:>6.1f} {mx:>6.1f} "
               f"{mean:>6.1f} {p50:>6.1f} {p75:>6.1f} {p90:>6.1f} {std:>6.1f}")
 
-    # 7. Risk flag summary
+    # 7. Cross-platform correlation matrix
+    print(f"\n{'=' * 60}")
+    print("Cross-Platform Pearson Correlation")
+    print(f"{'=' * 60}")
+    pv_list = [p.value for p in platforms]
+    # Line up scores by job index (assumes same ordering across platforms)
+    print(f"{'':25s}", end="")
+    for p2 in pv_list:
+        print(f"{p2:>20s}", end="")
+    print()
+    print("-" * (25 + 20 * len(pv_list)))
+    for p1 in pv_list:
+        print(f"{p1:25s}", end="")
+        for p2 in pv_list:
+            s1 = all_by_plat[p1]
+            s2 = all_by_plat[p2]
+            if len(s1) != len(s2):
+                r = "N/A"
+            elif len(s1) < 2:
+                r = "N/A"
+            else:
+                try:
+                    corr = statistics.correlation(s1, s2)
+                    r = f"{corr:>+19.4f}"
+                except statistics.StatisticsError:
+                    r = "N/A"
+            print(r, end="")
+        print()
+
+    # 8. Risk flag summary
     print(f"\n{'=' * 60}")
     print("Risk Flag Summary (total occurrences)")
     print(f"{'=' * 60}")
