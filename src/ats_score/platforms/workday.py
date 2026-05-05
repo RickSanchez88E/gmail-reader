@@ -164,7 +164,7 @@ class WorkdayScorer(PlatformScorer):
                 flags.append(flag)
 
         if self.config.risk_rules.get("missing_critical_skills", False):
-            result = detect_missing_critical_skills(missing_evidence, self.config)
+            result = detect_missing_critical_skills(missing_evidence, self.config, max_flags=5)
             if result:
                 flags.extend(result)
 

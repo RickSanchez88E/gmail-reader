@@ -201,6 +201,40 @@ class TestDetectMissingCriticalSkills:
         assert len(result) == 1
         assert result[0].severity == "high"
 
+    def test_max_flags_limits_output(self, config):
+        """max_flags caps individual flags and adds a summary."""
+        missing = [
+            MissingEvidence(category="required_skill", jd_term=f"skill{i}")
+            for i in range(10)
+        ]
+        result = detect_missing_critical_skills(missing, config, max_flags=3)
+        assert len(result) == 4  # 3 individual + 1 summary
+        assert result[0].code == "missing_critical_skills"
+        assert "skill0" in result[0].detail
+        assert "skill1" in result[1].detail
+        assert "skill2" in result[2].detail
+        assert "and 7 more" in result[3].detail
+        assert result[3].severity == "low"
+
+    def test_max_flags_no_summary_when_below_limit(self, config):
+        """When count ≤ max_flags, no summary flag needed."""
+        missing = [
+            MissingEvidence(category="required_skill", jd_term="python"),
+            MissingEvidence(category="required_skill", jd_term="docker"),
+        ]
+        result = detect_missing_critical_skills(missing, config, max_flags=5)
+        assert len(result) == 2
+        assert all("..." not in r.detail for r in result)
+
+    def test_max_flags_none_returns_all(self, config):
+        """When max_flags is None, no cap applied."""
+        missing = [
+            MissingEvidence(category="required_skill", jd_term=f"skill{i}")
+            for i in range(10)
+        ]
+        result = detect_missing_critical_skills(missing, config, max_flags=None)
+        assert len(result) == 10
+
 
 # ── detect_experience_gap ────────────────────────────────────────────────────
 

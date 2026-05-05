@@ -99,22 +99,48 @@ def detect_title_mismatch(
 def detect_missing_critical_skills(
     missing: list[MissingEvidence],
     config: ScorerConfig,
+    max_flags: int | None = None,
 ) -> list[RiskFlag]:
     """Workday / Greenhouse: JD required skills absent from resume.
 
     Returns one RiskFlag per missing required skill (category == "required_skill").
     Callers use flags.extend(result), not flags.append(result).
+    When max_flags is set, limits per-skill flags to max_flags and appends a
+    summary flag if more skills are missing.
     """
     severity: str = config.risk_severity_map.get("missing_critical_skills", "high")
-    return [
-        RiskFlag(
-            code="missing_critical_skills",
-            severity=severity,  # type: ignore[arg-type]
-            detail=f"missing: {item.jd_term}",
+    required_missing = [item for item in missing if item.category == "required_skill"]
+    if not required_missing:
+        return []
+
+    flags: list[RiskFlag] = []
+    if max_flags is not None and len(required_missing) > max_flags:
+        for item in required_missing[:max_flags]:
+            flags.append(
+                RiskFlag(
+                    code="missing_critical_skills",
+                    severity=severity,  # type: ignore[arg-type]
+                    detail=f"missing: {item.jd_term}",
+                )
+            )
+        remainder = len(required_missing) - max_flags
+        flags.append(
+            RiskFlag(
+                code="missing_critical_skills",
+                severity="low",
+                detail=f"... and {remainder} more missing skills (see missing_evidence)",
+            )
         )
-        for item in missing
-        if item.category == "required_skill"
-    ]
+    else:
+        for item in required_missing:
+            flags.append(
+                RiskFlag(
+                    code="missing_critical_skills",
+                    severity=severity,  # type: ignore[arg-type]
+                    detail=f"missing: {item.jd_term}",
+                )
+            )
+    return flags
 
 
 def detect_experience_gap(
