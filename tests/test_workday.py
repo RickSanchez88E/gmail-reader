@@ -207,5 +207,5 @@ class TestWorkdayEdgeCases:
         assert "insufficient_data" in risk_codes
 
     def test_config_available(self, workday_scorer):
-        assert workday_scorer.config.scorer_version == "1.0.0"
+        assert workday_scorer.config.scorer_version == "1.1.0"
         assert workday_scorer.config.weights["semantic"] == 0.50
