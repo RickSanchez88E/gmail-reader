@@ -28,9 +28,11 @@ class MockBuilder:
             "job_id", "resume_id", "platform", "scorer_version", "config_hash",
         ]
 
-    def upsert(self, data, **kw):
+    def upsert(self, data, on_conflict="", ignore_duplicates=False, **kw):
         self._op = "upsert"
         self._item = dict(data)
+        self._ignore_duplicates = ignore_duplicates
+        self._on_conflict = on_conflict
         return self
 
     def insert(self, data, **kw):
@@ -57,6 +59,11 @@ class MockBuilder:
 
     def execute(self):
         if self._op == "upsert" and self._item is not None:
+            if self._ignore_duplicates and self._on_conflict:
+                conflict_cols = [c.strip() for c in self._on_conflict.split(",")]
+                existing = self._find_by_keys(self._item, conflict_cols)
+                if existing is not None:
+                    return MockResponse([existing])
             self._store.append(self._item)
             return MockResponse([self._item])
 
@@ -82,15 +89,27 @@ class MockBuilder:
                 return d
         return None
 
+    def _find_by_keys(self, data: dict, keys: list[str]) -> dict | None:
+        for d in self._store:
+            if all(d.get(k) == data.get(k) for k in keys if k in data):
+                return d
+        return None
+
 
 class MockClient:
     def __init__(self):
         self._stores: dict[str, list[dict]] = {}
+        self._schema_name: str | None = None
+
+    def schema(self, name: str) -> MockClient:
+        self._schema_name = name
+        return self
 
     def _get_store(self, name: str) -> list[dict]:
-        if name not in self._stores:
-            self._stores[name] = []
-        return self._stores[name]
+        full_name = f"{self._schema_name}.{name}" if self._schema_name else name
+        if full_name not in self._stores:
+            self._stores[full_name] = []
+        return self._stores[full_name]
 
     def table(self, name: str) -> MockBuilder:
         return MockBuilder(self._get_store(name))
@@ -133,12 +152,13 @@ class TestUpsertResume:
         assert result.resume_hash == "hash1"
 
     def test_upsert_resume_dedupe_by_hash(self, storage, sample_resume):
-        """Same data upserted twice appears once in store."""
-        storage.upsert_resume(sample_resume)
-        storage.upsert_resume(sample_resume)
-        # Access internal mock data to verify deduplication
-        store = storage._client._stores[AtsStorage.RESUME_TABLE]
-        assert len(store) == 2  # upsert always appends (DB constraint handles dedup)
+        """Same hash twice → second call returns existing, no insert."""
+        r1 = storage.upsert_resume(sample_resume)
+        r2 = storage.upsert_resume(sample_resume)
+        assert r1.id == sample_resume.id
+        assert r2.id == sample_resume.id  # same existing record
+        store = storage._client._stores[f"public.{AtsStorage.RESUME_TABLE}"]
+        assert len(store) == 1  # only one insert, second was no-op
 
 
 class TestUpsertScoreResult:
@@ -157,7 +177,7 @@ class TestUpsertScoreResult:
         r2 = storage.upsert_score_result(sample_score)
         assert r2.final_score == 85.5
 
-        store = storage._client._stores[AtsStorage.SCORE_TABLE]
+        store = storage._client._stores[f"public.{AtsStorage.SCORE_TABLE}"]
         assert len(store) == 1  # Only one record in store
 
     def test_upsert_score_different_version_creates_new(self, storage, sample_score):
@@ -176,7 +196,7 @@ class TestUpsertScoreResult:
         )
         storage.upsert_score_result(score_v2)
 
-        store = storage._client._stores[AtsStorage.SCORE_TABLE]
+        store = storage._client._stores[f"public.{AtsStorage.SCORE_TABLE}"]
         assert len(store) == 2
 
 

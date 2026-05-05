@@ -1,98 +1,95 @@
 from __future__ import annotations
 
-from datetime import datetime
 from uuid import UUID
 
 from ats_score.storage.models import ResumeRecord, ScoreRecord
-from ats_score.platforms.base import compute_config_hash
 
 
 class AtsStorage:
     """Supabase-backed storage for resumes and score results.
 
-    Takes a supabase client (from supabase-py) via dependency injection.
-    The client is expected to have:
-      - table(table_name: str) -> Table
-      - Table.insert(row: dict, count: str) -> ...
-      - Table.upsert(row: dict, count: str) -> ...  (for upsert_resume)
-      - Table.select(*cols).eq(col, val).execute() -> ...
-      - Table.select(*cols).eq(col1, val1).eq(col2, val2).order(col, desc=...).limit(n).execute() -> ...
+    Takes a supabase client (from supabase-py) with schema configured.
+    Tables: {schema}.ats_resumes, {schema}.ats_scores
     """
 
-    RESUME_TABLE = "jobs.ats_resumes"
-    SCORE_TABLE = "jobs.ats_scores"
+    RESUME_TABLE = "ats_resumes"
+    SCORE_TABLE = "ats_scores"
 
-    def __init__(self, supabase_client):
-        self._client = supabase_client
+    def __init__(self, supabase_client, schema: str = "public"):
+        if schema:
+            self._client = supabase_client.schema(schema)
+        else:
+            self._client = supabase_client
 
     def upsert_resume(self, resume: ResumeRecord) -> ResumeRecord:
-        """Insert or update resume by resume_hash UNIQUE constraint."""
-        data = resume.model_dump()
-        result = self._client.table(self.RESUME_TABLE).upsert(data, count="exact").execute()
+        data = resume.model_dump(mode="json")
+        # Check if hash already exists (PostgREST upsert would UPDATE, failing FK)
+        existing = (
+            self._client.table(self.RESUME_TABLE)
+            .select("*")
+            .eq("resume_hash", resume.resume_hash)
+            .limit(1)
+            .execute()
+        )
+        if existing.data:
+            return ResumeRecord(**existing.data[0])
+
+        result = self._client.table(self.RESUME_TABLE).insert(data).execute()
         if result.data:
             return ResumeRecord(**result.data[0])
         return resume
 
     def upsert_score_result(self, score: ScoreRecord) -> ScoreRecord:
-        """Idempotent insert: same UNIQUE key (job_id, resume_id, platform, scorer_version, config_hash)
-        returns existing row. Different version/hash inserts new row."""
-        data = score.model_dump()
-        try:
-            result = self._client.table(self.SCORE_TABLE).insert(data, count="exact").execute()
-            if result.data:
-                return ScoreRecord(**result.data[0])
-        except Exception:
-            # Duplicate UNIQUE key -- fetch existing
-            existing = (
-                self._client.table(self.SCORE_TABLE)
-                .select("*")
-                .eq("job_id", str(score.job_id))
-                .eq("resume_id", str(score.resume_id))
-                .eq("platform", score.platform)
-                .eq("scorer_version", score.scorer_version)
-                .eq("config_hash", score.config_hash)
-                .execute()
+        """Idempotent insert under UNIQUE (job_id, resume_id, platform, scorer_version, config_hash).
+        Inserts new row or returns existing without modification."""
+        data = score.model_dump(mode="json")
+        result = (
+            self._client.table(self.SCORE_TABLE)
+            .upsert(
+                data,
+                on_conflict="job_id,resume_id,platform,scorer_version,config_hash",
+                ignore_duplicates=True,
             )
-            if existing.data:
-                return ScoreRecord(**existing.data[0])
+            .execute()
+        )
+        if result.data:
+            return ScoreRecord(**result.data[0])
         return score
 
     def get_scores_for_job(self, job_id: UUID) -> list[ScoreRecord]:
-        result = (
+        rows = (
             self._client.table(self.SCORE_TABLE)
             .select("*")
             .eq("job_id", str(job_id))
             .execute()
-        )
-        return [ScoreRecord(**row) for row in result.data]
+        ).data
+        return [ScoreRecord(**r) for r in rows]
 
     def get_scores_for_resume(self, resume_id: UUID) -> list[ScoreRecord]:
-        result = (
+        rows = (
             self._client.table(self.SCORE_TABLE)
             .select("*")
             .eq("resume_id", str(resume_id))
             .execute()
-        )
-        return [ScoreRecord(**row) for row in result.data]
+        ).data
+        return [ScoreRecord(**r) for r in rows]
 
     def get_latest_scores_for_job(self, job_id: UUID) -> list[ScoreRecord]:
-        """Get latest score per (resume_id, platform) for a job."""
-        result = (
+        rows = (
             self._client.table(self.SCORE_TABLE)
             .select("*")
             .eq("job_id", str(job_id))
             .order("created_at", desc=True)
             .execute()
-        )
-        return [ScoreRecord(**row) for row in result.data]
+        ).data
+        return [ScoreRecord(**r) for r in rows]
 
     def get_latest_scores_for_resume(self, resume_id: UUID) -> list[ScoreRecord]:
-        """Get latest score per (job_id, platform) for a resume."""
-        result = (
+        rows = (
             self._client.table(self.SCORE_TABLE)
             .select("*")
             .eq("resume_id", str(resume_id))
             .order("created_at", desc=True)
             .execute()
-        )
-        return [ScoreRecord(**row) for row in result.data]
+        ).data
+        return [ScoreRecord(**r) for r in rows]

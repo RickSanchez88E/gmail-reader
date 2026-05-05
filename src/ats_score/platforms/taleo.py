@@ -13,7 +13,7 @@ from ats_score.schemas import (
     RiskFlag,
     ScorerConfig,
 )
-from ats_score.platforms.base import PlatformScorer, compute_config_hash
+from ats_score.platforms.base import PlatformScorer
 from ats_score.layers.keyword import ChunkedKeywordScorer
 from ats_score.layers.risk import detect_keyword_gap
 from ats_score.extract import extract_keywords

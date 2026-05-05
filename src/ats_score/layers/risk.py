@@ -18,11 +18,12 @@ _DEGREE_HIERARCHY = ["high_school", "associate", "bachelor", "master", "phd"]
 def detect_keyword_gap(
     matched_required: int,
     total_required: int,
-    matched_preferred: int,
-    total_preferred: int,
+    matched_preferred: int,  # reserved for preferred-coverage risk rules
+    total_preferred: int,    # reserved for preferred-coverage risk rules
     config: ScorerConfig,
 ) -> RiskFlag | None:
     """Taleo / Greenhouse: JD required keyword coverage below threshold."""
+    _ = matched_preferred, total_preferred  # API parity; preferred-gap not flagged in MVP
     if total_required == 0:
         return None
 
@@ -152,6 +153,7 @@ def detect_education_mismatch(
 
     Degree hierarchy (ascending): high_school < associate < bachelor < master < phd.
     """
+    _ = config  # reserved for future configurable degree-level overrides
     if jd_degree_level is None or resume_degree_level is None:
         return None
 

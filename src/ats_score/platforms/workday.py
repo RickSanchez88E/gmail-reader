@@ -11,7 +11,7 @@ from ats_score.layers.risk import (
     detect_title_mismatch,
 )
 from ats_score.layers.semantic import SemanticLayer
-from ats_score.platforms.base import PlatformScorer, compute_config_hash
+from ats_score.platforms.base import PlatformScorer
 from ats_score.schemas import (
     JobDescription,
     LayerScore,

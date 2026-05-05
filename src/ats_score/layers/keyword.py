@@ -34,7 +34,7 @@ class KeywordLayer:
         retriever.index(tokens)
 
         jd_tokens = self._tokenize([jd_text])
-        _results, raw_scores = retriever.retrieve(jd_tokens, k=1)
+        _, raw_scores = retriever.retrieve(jd_tokens, k=1)
         raw = float(raw_scores[0, 0])
 
         jd_keywords = self._extract_keywords(jd_text)
@@ -121,7 +121,7 @@ class ChunkedKeywordScorer:
         retriever.index(chunk_tokens)
 
         k = min(len(chunks), max(1, len(chunks)))
-        _results, raw_scores = retriever.retrieve(query_tokens, k=k)
+        _, raw_scores = retriever.retrieve(query_tokens, k=k)
 
         def normalize(raw: float) -> float:
             if raw <= 0:

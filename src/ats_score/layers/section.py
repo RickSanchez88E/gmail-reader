@@ -32,7 +32,7 @@ class SectionLayer:
 
         # 3. Slice text between consecutive headers
         result: dict[str, str] = {}
-        for i, (start, end, section_name) in enumerate(found):
+        for i, (_, end, section_name) in enumerate(found):
             # Section content starts after the header line ends
             content_start = end
             # Section content ends at the start of next header (or end of text)

@@ -32,16 +32,19 @@ from ats_score.schemas import (
 GREENHOUSE_CONFIG = ScorerConfig(
     scorer_version="1.0.0",
     weights={
-        "section_skills": 0.20,
-        "section_experience": 0.25,
-        "section_projects": 0.15,
-        "section_education": 0.05,
-        "semantic": 0.25,
-        "title": 0.10,
+        "section_skills": 0.14,
+        "section_experience": 0.17,
+        "section_projects": 0.10,
+        "section_education": 0.04,
+        "semantic": 0.30,
+        "title": 0.15,
     },
     thresholds={
         "min_keyword_coverage": 0.65,
         "high_risk_coverage": 0.30,
+        "critical_skill_coverage_cap": 0.30,
+        "missing_section_penalty": 3.0,
+        "missing_section_penalty_cap": 10.0,
         "min_title_score": 0.4,
         "stuffing_density_threshold": 0.15,
         "experience_gap_years": 2,
@@ -121,20 +124,36 @@ class GreenhouseScorer(PlatformScorer):
         if resume_titles and jd.job_title.strip() and title_score > 0:
             layers["title"] = title_score
 
-        # 7-8. Weighted fusion
+        # 7-8. Weighted fusion → calibration v1.1
         fusion = self._weighted_average_available(layers, self.config.weights)
         final_score = round(max(0.0, min(100.0, fusion * 100)), 2)
 
-        # 9. Evidence
-        matched_evidence: list[MatchedEvidence] = []
-        missing_evidence: list[MissingEvidence] = []
-
-        # Extract keywords for evidence
+        # Compute required keyword coverage for cap / penalty
         jd_keywords = extract_keywords(jd.raw_text)
         required_kw = jd_keywords.get("required", [])
         preferred_kw = jd_keywords.get("preferred", [])
-
         resume_lower = resume.raw_text.lower()
+        matched_req = len([k for k in required_kw if k.lower() in resume_lower])
+        total_req = len(required_kw)
+        required_coverage = matched_req / total_req if total_req > 0 else 0.0
+
+        # critical_skill_coverage cap: if coverage < threshold, max score is 75
+        cap_threshold = self.config.thresholds.get("critical_skill_coverage_cap", 0.30)
+        if total_req > 0 and required_coverage < cap_threshold:
+            final_score = min(final_score, 75.0)
+
+        # Missing section penalty: -3 per key section (skills, experience), cap at -10
+        penalty_per = self.config.thresholds.get("missing_section_penalty", 3.0)
+        penalty_cap = self.config.thresholds.get("missing_section_penalty_cap", 10.0)
+        key_sections = {"skills", "experience"}
+        missing_count = sum(1 for s in key_sections if s not in resume_sections)
+        if missing_count > 0:
+            penalty = min(missing_count * penalty_per, penalty_cap)
+            final_score = round(max(0.0, final_score - penalty), 2)
+
+        # 9. Evidence (uses required_kw, preferred_kw, resume_lower from step 7-8 above)
+        matched_evidence: list[MatchedEvidence] = []
+        missing_evidence: list[MissingEvidence] = []
 
         # Matched evidence per section
         for section_name in resume_sections:
