@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import pytest
 from ats_score.jd_parse_v3.models import JDChunk
 
 

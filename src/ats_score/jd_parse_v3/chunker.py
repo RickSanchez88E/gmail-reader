@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from typing import Protocol
+from typing import Literal, Protocol, cast
 
 from ats_score.jd_parse_v3.models import JDChunk
 
@@ -47,7 +47,10 @@ class RegexChunker:
             next_pos = filtered[i + 1][0] if i + 1 < len(filtered) else len(jd_raw)
             text = jd_raw[pos:next_pos].strip()
             if text:
-                chunks.append(JDChunk(text=text, section_label=label,
+                from ats_score.jd_parse_v3.models import JDChunk as _JDChunk
+                section: Literal["skills","requirements","qualifications",
+                                 "responsibilities","about","unknown"] = cast(Literal["skills","requirements","qualifications","responsibilities","about","unknown"], label)
+                chunks.append(_JDChunk(text=text, section_label=section,
                                       char_start=pos, char_end=next_pos))
         # prepend any text before first heading
         if filtered and filtered[0][0] > 0:
