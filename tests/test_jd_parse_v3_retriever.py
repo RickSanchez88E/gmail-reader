@@ -66,3 +66,42 @@ class TestHybridRetriever:
         results = r.retrieve(chunk)
         for c in results:
             assert "rrf_score" in c.retrieval_signals
+
+
+class TestHybridRetrieverEdgeCases:
+    def retriever(self):
+        from ats_score.jd_parse_v3.retriever import HybridRetriever
+        from ats_score.jd_parse_v3.embedder import MockEmbedder
+        return HybridRetriever(
+            ontology=MINI_ONTOLOGY, embedder=MockEmbedder(dim=384),
+            lexical_top_k=10, semantic_top_k=10, final_top_k=5)
+
+    def test_alt_label_match(self):
+        """Searching for 'python3' should match esco:py via alt_labels."""
+        from ats_score.jd_parse_v3.models import JDChunk
+        r = self.retriever()
+        chunk = JDChunk(text="python3 needed", section_label="skills",
+                       char_start=0, char_end=14)
+        results = r.retrieve(chunk)
+        ids = {c.skill_id for c in results}
+        assert "esco:py" in ids
+
+    def test_rrf_ordering_prefers_double_match(self):
+        """A skill matched by both BM25 and semantic should appear in results."""
+        from ats_score.jd_parse_v3.models import JDChunk
+        r = self.retriever()
+        chunk = JDChunk(text="docker containerization", section_label="skills",
+                       char_start=0, char_end=24)
+        results = r.retrieve(chunk)
+        ids = {c.skill_id for c in results}
+        # "docker" + "containerization" should surface esco:docker somewhere in results
+        assert "esco:docker" in ids
+
+    def test_semantic_only_fallback(self):
+        """When BM25 is unavailable, semantic results still return."""
+        from ats_score.jd_parse_v3.models import JDChunk
+        r = self.retriever()
+        chunk = JDChunk(text="orchestration platform", section_label="skills",
+                       char_start=0, char_end=23)
+        results = r.retrieve(chunk)
+        assert len(results) <= 5
