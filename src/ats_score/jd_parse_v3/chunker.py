@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import re
-from typing import Literal, Protocol, cast
+from typing import Protocol
 
 from ats_score.jd_parse_v3.models import JDChunk
+
+_VALID_LABELS = frozenset({
+    "skills", "requirements", "qualifications",
+    "responsibilities", "about", "unknown",
+})
 
 _SECTION_PATTERNS = [
     (re.compile(r"(?:SKILLS?\s*(?:&|AND)?\s*(?:REQUIREMENTS?|QUALIFICATIONS?)?)"
@@ -33,24 +38,20 @@ class RegexChunker:
             return [JDChunk(text=jd_raw, section_label="unknown",
                            char_start=0, char_end=len(jd_raw))]
 
-        # deduplicate: keep earliest match per position; also filter out
-        # matches whose start falls inside an earlier match's span
+        # deduplicate: keep only matches whose start is not inside a prior match span
         filtered: list[tuple[int, int, str]] = []
         for start, end, label in matches:
-            if filtered and start < filtered[-1][1]:
-                continue  # this match starts inside the previous match's span
             if not filtered or start >= filtered[-1][1]:
                 filtered.append((start, end, label))
 
         chunks: list[JDChunk] = []
         for i, (pos, _end, label) in enumerate(filtered):
+            if label not in _VALID_LABELS:
+                continue
             next_pos = filtered[i + 1][0] if i + 1 < len(filtered) else len(jd_raw)
             chunk_text = jd_raw[pos:next_pos]
             if chunk_text.strip():
-                from ats_score.jd_parse_v3.models import JDChunk as _JDChunk
-                section: Literal["skills","requirements","qualifications",
-                                 "responsibilities","about","unknown"] = cast(Literal["skills","requirements","qualifications","responsibilities","about","unknown"], label)
-                chunks.append(_JDChunk(text=chunk_text, section_label=section,
+                chunks.append(JDChunk(text=chunk_text, section_label=label,  # type: ignore[arg-type]
                                       char_start=pos, char_end=next_pos))
         # prepend any text before first heading
         if filtered and filtered[0][0] > 0:
