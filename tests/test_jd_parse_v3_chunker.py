@@ -40,3 +40,12 @@ class TestRegexChunker:
         chunks = self.chunk(jd)
         labels = {c.section_label for c in chunks}
         assert "requirements" in labels or "skills" in labels
+
+    def test_offsets_valid_with_section_whitespace(self):
+        jd = "SKILLS\nPython, Docker\n\nQUALIFICATIONS\n5+ years experience."
+        chunks = self.chunk(jd)
+        for c in chunks:
+            assert jd[c.char_start:c.char_end] == c.text, (
+                f"offset mismatch for chunk {c.section_label!r}: "
+                f"expected {jd[c.char_start:c.char_end]!r}, got {c.text!r}"
+            )
