@@ -60,9 +60,12 @@ class LLMSelector:
 
         for _ in range(self._config.selector_max_retries + 2):
             raw = self._call_llm(user_prompt)
-            parsed = self._parse_response(raw, valid_ids, jd_raw)
-            if parsed is not None:
-                return parsed
+            try:
+                parsed = self._parse_response(raw, valid_ids, jd_raw)
+                if parsed is not None:
+                    return parsed
+            except Exception:
+                pass  # Pydantic validation error, wrong structure → retry
             time.sleep(0.5)
         return SelectorOutput()
 

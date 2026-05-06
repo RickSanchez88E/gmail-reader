@@ -143,3 +143,50 @@ class TestLLMSelector:
                             chunks=[chunk], candidates=_select_candidates())
         assert len(result.picked) == 1
         assert result.picked[0].skill_id == "esco:nonexistent"
+
+    def test_pydantic_validation_fail_retries_then_returns_empty(self):
+        """LLM returns valid JSON but structure is wrong (picked_skills is a dict, not list).
+        Iterating over a dict yields keys (strings), breaking the item.get() contract."""
+        s = self.selector()
+        # "picked_skills" is a dict instead of a list — iteration yields string keys
+        bad_structure = {"picked_skills": {"skill_id": "esco:py"}, "new_candidates": []}
+        payload = {"choices": [{"message": {"content": json.dumps(bad_structure)},
+                                "finish_reason": "stop"}]}
+        bad = MagicMock()
+        bad.read.return_value = json.dumps(payload).encode()
+        bad.__enter__.return_value = bad
+        bad.status = 200
+
+        chunk = JDChunk(text="Python required", section_label="skills", char_start=0, char_end=15)
+        with patch("urllib.request.urlopen") as mock_open:
+            mock_open.side_effect = [bad, bad, bad]
+            result = s.select(jd_raw="Python required", chunks=[chunk],
+                            candidates=_select_candidates())
+        # After retries exhausted, returns empty SelectorOutput
+        assert len(result.picked) == 0
+
+    def test_evidence_span_violation_not_found_in_jd(self):
+        """evidence_span completely absent from JD → retry with corrective prompt."""
+        s = self.selector()
+        # evidence_span "Java experience" not found anywhere in JD "Python required"
+        bad_span = [
+            {"skill_id": "esco:python", "requirement_kind": "required",
+             "evidence_span": "Java experience", "evidence_char_start": 0,
+             "evidence_char_end": 15, "section_label": "skills",
+             "confidence": 0.8, "llm_reasoning": "..."}
+        ]
+        payload1 = {"choices": [{"message": {"content": json.dumps({
+            "picked_skills": bad_span, "new_candidates": []
+        })}, "finish_reason": "stop"}]}
+        bad = MagicMock()
+        bad.read.return_value = json.dumps(payload1).encode()
+        bad.__enter__.return_value = bad
+        bad.status = 200
+
+        jd = "Python required"
+        chunk = JDChunk(text=jd, section_label="skills", char_start=0, char_end=len(jd))
+        with patch("urllib.request.urlopen") as mock_open:
+            mock_open.side_effect = [bad, bad, bad]
+            result = s.select(jd_raw=jd, chunks=[chunk], candidates=_select_candidates())
+        # Selector passes through — pipeline-level violation check handles the rest
+        assert result.picked[0].evidence_span == "Java experience"

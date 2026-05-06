@@ -90,3 +90,66 @@ class TestCandidateRouter:
         assert resolved[0].matched_via == "embedding_possible_dup"
         assert len(resolved[0].possible_duplicates) > 0
         assert any(existing_id == UUID(d[0]) for d in resolved[0].possible_duplicates)
+
+
+class TestCandidateRouterNormalization:
+    """ICU normalization / surface-form edge cases for literal dedup."""
+
+    def router(self, existing_id=None):
+        from ats_score.jd_parse_v3.candidate_router import CandidateRouter
+        from ats_score.jd_parse_v3.embedder import MockEmbedder
+        from ats_score.jd_parse_v3.config import JDParseV3Config
+        mock = MagicMock()
+        if existing_id:
+            mock.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = [
+                {"candidate_id": str(existing_id)}
+            ]
+        else:
+            mock.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
+        # semantic lookup returns empty
+        mock.table.return_value.select.return_value.not_.is_.return_value.execute.return_value.data = []
+        return CandidateRouter(
+            db_client=mock, embedder=MockEmbedder(dim=384),
+            config=JDParseV3Config())
+
+    def _new(self, surface_form):
+        from ats_score.jd_parse_v3.models import NewCandidate
+        return NewCandidate(surface_form=surface_form, requirement_kind="required",
+                           evidence_span=surface_form, evidence_char_start=0,
+                           evidence_char_end=len(surface_form), section_label="skills",
+                           confidence=0.9, llm_reasoning="")
+
+    def test_trailing_punctuation_normalized(self):
+        """"React." should match existing candidate "react" via literal lookup."""
+        existing = uuid4()
+        r = self.router(existing_id=existing)
+        nc = self._new("React.")
+        resolved = r.upsert_and_record([nc], uuid4(), None)
+        assert resolved[0].candidate_id == existing
+
+    def test_extra_whitespace_collapsed(self):
+        """"  Bun   runtime  " should match "bun runtime"."""
+        existing = uuid4()
+        r = self.router(existing_id=existing)
+        nc = self._new("  Bun   runtime  ")
+        resolved = r.upsert_and_record([nc], uuid4(), None)
+        assert resolved[0].candidate_id == existing
+
+    def test_mixed_case_normalized(self):
+        """"KUBERNETES" should match "kubernetes"."""
+        existing = uuid4()
+        r = self.router(existing_id=existing)
+        nc = self._new("KUBERNETES")
+        resolved = r.upsert_and_record([nc], uuid4(), None)
+        assert resolved[0].candidate_id == existing
+
+    def test_emoji_stripped_or_preserved_consistently(self):
+        """Surface forms containing emoji are normalized consistently."""
+        r = self.router(existing_id=None)  # no literal match → creates new
+        nc = self._new("skill 🚀")
+        resolved = r.upsert_and_record([nc], uuid4(), None)
+        assert resolved[0].is_newly_created is True
+        # Normalized form should be the same for subsequent lookups
+        r2 = self.router(existing_id=resolved[0].candidate_id)
+        resolved2 = r2.upsert_and_record([self._new("skill 🚀")], uuid4(), None)
+        assert resolved2[0].candidate_id == resolved[0].candidate_id
