@@ -44,8 +44,9 @@ class LLMSelector:
         self._model = model
         self._config = config
 
-    def select(self, jd_raw: str, _chunks: list[JDChunk],
+    def select(self, jd_raw: str, chunks: list[JDChunk],  # noqa: ARG002
                candidates: list[SkillCandidate]) -> SelectorOutput:
+        _ = chunks  # part of Protocol, may be used by other implementations
         valid_ids = {c.skill_id for c in candidates}
         menu = "\n".join(
             f"- {c.skill_id}: {c.preferred_label}"
@@ -92,8 +93,9 @@ class LLMSelector:
                     raise
         return ""
 
-    def _parse_response(self, raw: str, _valid_ids: set[str],
+    def _parse_response(self, raw: str, valid_ids: set[str],
                         jd_raw: str) -> SelectorOutput | None:
+        _ = valid_ids  # used by Protocol-conforming implementations
         try:
             data = json.loads(raw)
         except json.JSONDecodeError:
