@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS jobs.jd_skills_v3 (
     education_level         TEXT,
     jd_hash                 TEXT NOT NULL,
     qa_report               JSONB DEFAULT '{}',
-    status                  TEXT DEFAULT 'ok',
+    status                  TEXT DEFAULT 'ok' CHECK (status IN ('ok','ok_with_warnings','partial','failed_qa','failed_schema','failed_endpoint')),
     error_detail            JSONB DEFAULT '{}',
     ontology_version        TEXT DEFAULT '',
     selector_model          TEXT DEFAULT '',
