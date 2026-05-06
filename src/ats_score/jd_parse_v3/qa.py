@@ -36,7 +36,7 @@ class EvidenceQA:
             else:
                 dropped_picked.append(DroppedPicked(
                     skill_id_attempted=ps.skill_id,
-                    drop_reason=result.qa_status,
+                    drop_reason=result.qa_status,  # type: ignore[arg-type]
                     evidence_span_attempted=ps.evidence_span,
                     llm_reasoning=ps.llm_reasoning,
                 ))
@@ -52,7 +52,7 @@ class EvidenceQA:
             else:
                 dropped_new.append(DroppedNewCandidate(
                     surface_form_attempted=nc.surface_form,
-                    drop_reason=reason,
+                    drop_reason="failed_span_fabricated",
                     evidence_span_attempted=nc.evidence_span,
                     llm_reasoning=nc.llm_reasoning,
                 ))
@@ -67,10 +67,10 @@ class EvidenceQA:
         warnings: list[str] = []
         row = ontology.get(ps.skill_id)
 
-        valid, reason = self._verify_span(jd_raw, ps.evidence_span,
+        valid, _reason = self._verify_span(jd_raw, ps.evidence_span,
                                           ps.evidence_char_start, ps.evidence_char_end)
         if not valid:
-            return QAResult(skill_id=ps.skill_id, qa_status=reason, qa_warnings=[])
+            return QAResult(skill_id=ps.skill_id, qa_status="failed_span_fabricated", qa_warnings=[])
 
         if ps.section_label in self._config.low_signal_sections:
             warnings.append(f"low_signal_section:{ps.section_label}")
