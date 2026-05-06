@@ -93,14 +93,10 @@ class TestTaleoEdgeCases:
         for flag in result.risk_flags:
             assert isinstance(flag, RiskFlag)
 
-    def test_empty_required_skills_falls_back_to_extract(self, taleo_scorer):
-        """When JD has no required_skills, use extract_keywords() fallback."""
+    def test_empty_required_skills_returns_zero_keyword_score(self, taleo_scorer):
+        """When JD has no required_skills, keyword score is zero (no fallback anymore)."""
         jd = JobDescription(
-            raw_text=(
-                "Looking for a Java developer. "
-                "Java Spring Boot microservices experience needed. "
-                "Must have Java 17 knowledge."
-            ),
+            raw_text="Looking for a Java developer.",
             job_title="Java Developer",
             required_skills=[],
         )
@@ -110,7 +106,10 @@ class TestTaleoEdgeCases:
         )
         result = taleo_scorer.score(resume, jd)
         assert isinstance(result, PlatformScore)
-        assert result.final_score > 0.0
+        # No required_skills → keyword coverage is 0; only BM25 chunk score may contribute
+        kw = result.layers["keyword"]
+        assert kw.details["matched_required"] == 0
+        assert kw.details["total_required"] == 0
 
     def test_empty_resume_returns_zero(self, taleo_scorer, jd_swe):
         empty = Resume(raw_text="", job_titles=[])

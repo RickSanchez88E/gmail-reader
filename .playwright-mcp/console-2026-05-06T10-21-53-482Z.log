@@ -1,0 +1,42 @@
+[-1598165ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[-1597705ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[-1597692ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://100.108.80.9:8334/api/v1/admin/settings/web-search-emulation?timezone=Europe%2FLondon:0
+[-1561215ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[-1285454ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[-1283475ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[-1270534ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[-1006683ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[-1006319ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[-1005206ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[-1004968ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[ -955227ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[ -903008ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[ -601968ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[ -601714ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[ -601155ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[ -589869ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[ -441217ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[ -430468ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0
+[-1598192ms] [LOG] 1778015183896 @ chrome-extension://nfmlkliedggdodlbgghmmchhgckjoaml/sharebx.js:7
+[-1598192ms] [LOG] 1778015183896 @ chrome-extension://nfmlkliedggdodlbgghmmchhgckjoaml/sharebx.js:19
+[-1598190ms] [LOG] cssjs @ chrome-extension://nfmlkliedggdodlbgghmmchhgckjoaml/css.js:329
+[  514004ms] [ERROR] Error in event handler: TypeError: navigator.getBattery is not a function
+    at chrome-extension://hlofigcdgjlnalbkeeinfcjceabpamci/js/contentscript.js:53:21 @ http://100.108.80.9:8334/admin/accounts:0

@@ -3,7 +3,6 @@ from __future__ import annotations
 import dataclasses
 import re
 
-from ats_score.extract import extract_keywords
 from ats_score.layers.jobtitle import JobTitleLayer
 from ats_score.layers.keyword import ChunkedKeywordScorer
 from ats_score.layers.risk import (
@@ -129,7 +128,7 @@ class GreenhouseScorer(PlatformScorer):
         final_score = round(max(0.0, min(100.0, fusion * 100)), 2)
 
         # Compute required keyword coverage for cap / penalty
-        jd_keywords = extract_keywords(jd.raw_text)
+        jd_keywords = {"required": jd.required_skills, "preferred": jd.preferred_skills}
         required_kw = jd_keywords.get("required", [])
         preferred_kw = jd_keywords.get("preferred", [])
         resume_lower = resume.raw_text.lower()

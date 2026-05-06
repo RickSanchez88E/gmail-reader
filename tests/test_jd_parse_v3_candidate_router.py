@@ -47,3 +47,46 @@ class TestCandidateRouter:
         assert resolved[0].candidate_id == existing_id
         assert resolved[0].matched_via == "literal"
         assert resolved[0].is_newly_created is False
+
+    def test_semantic_dup_creates_new_with_possible_duplicates(self):
+        """When literal match misses but embedding cosine >= threshold, create new
+        candidate and record possible_duplicates — do NOT auto-merge."""
+        from uuid import UUID
+        existing_id = uuid4()
+
+        # Controllable embedder: returns same vector for all inputs
+        class _VecEmbedder:
+            dim = 2
+            def __init__(self, v):
+                self._v = v
+            def embed(self, texts):
+                return [[self._v[0], self._v[1]] for _ in texts]
+
+        embedder = _VecEmbedder([0.6, 0.8])
+
+        mock = MagicMock()
+        # Literal lookup returns empty
+        lit_resp = MagicMock()
+        lit_resp.data = []
+        mock.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value = lit_resp
+
+        # Semantic lookup: return existing candidate with embedding
+        sem_resp = MagicMock()
+        sem_resp.data = [{"candidate_id": str(existing_id), "embedding": [0.6, 0.8]}]
+        mock.table.return_value.select.return_value.not_.is_.return_value.execute.return_value = sem_resp
+
+        from ats_score.jd_parse_v3.candidate_router import CandidateRouter
+        from ats_score.jd_parse_v3.config import JDParseV3Config
+        router = CandidateRouter(db_client=mock, embedder=embedder,
+                                config=JDParseV3Config(duplicate_cosine_threshold=0.92))
+
+        from ats_score.jd_parse_v3.models import NewCandidate
+        nc = NewCandidate(surface_form="bun.sh", requirement_kind="required",
+                         evidence_span="bun.sh", evidence_char_start=0,
+                         evidence_char_end=6, section_label="skills",
+                         confidence=0.9, llm_reasoning="")
+        resolved = router.upsert_and_record([nc], uuid4(), None)
+        assert resolved[0].is_newly_created is True
+        assert resolved[0].matched_via == "embedding_possible_dup"
+        assert len(resolved[0].possible_duplicates) > 0
+        assert any(existing_id == UUID(d[0]) for d in resolved[0].possible_duplicates)

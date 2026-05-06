@@ -30,4 +30,6 @@ class ScoreRecord(BaseModel):
     model_versions: dict = Field(default_factory=dict)
     config: dict = Field(default_factory=dict)
     config_hash: str
+    jd_structured_id: UUID | None = None
+    scorer_input_source: str = "jd_structured"
     created_at: datetime

@@ -18,6 +18,7 @@ class JobDescription(BaseModel):
     raw_text: str
     job_title: str = ""
     required_skills: list[str] = Field(default_factory=list)
+    preferred_skills: list[str] = Field(default_factory=list)
 
 
 class LayerScore(BaseModel):

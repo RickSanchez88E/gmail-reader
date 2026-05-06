@@ -3,7 +3,6 @@ from __future__ import annotations
 import dataclasses
 import re
 
-from ats_score.extract import extract_keywords
 from ats_score.layers.jobtitle import JobTitleLayer
 from ats_score.layers.risk import (
     detect_keyword_stuffing,
@@ -79,12 +78,8 @@ class WorkdayScorer(PlatformScorer):
         return Platform.WORKDAY_SEMANTIC
 
     def score(self, resume: Resume, jd: JobDescription) -> PlatformScore:
-        # 1. Extract skills
-        if jd.required_skills:
-            jd_skills = jd.required_skills
-        else:
-            extracted = extract_keywords(jd.raw_text)
-            jd_skills = extracted.get("required", [])
+        # 1. Use structured skills
+        jd_skills = jd.required_skills
 
         # 2. Normalize skills
         jd_normalized = [self._normalize_skill(s) for s in jd_skills]

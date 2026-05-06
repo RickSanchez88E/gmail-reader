@@ -9,6 +9,7 @@ import sys
 import time
 from collections import Counter
 from datetime import datetime, timezone
+from typing import Any
 from uuid import uuid4
 
 from dotenv import load_dotenv
@@ -17,13 +18,16 @@ from supabase import create_client
 load_dotenv()
 
 from ats_score.extract import extract_text
+from ats_score.jd_parse import jd_structured_to_job_description
 from ats_score.platforms import get_platform_scorer, list_platforms
 from ats_score.platforms.base import compute_config_hash
-from ats_score.schemas import JobDescription, Resume
+from ats_score.schemas import Resume
 from ats_score.storage import AtsStorage, ResumeRecord, ScoreRecord
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_KEY = os.environ["SUPABASE_KEY"]
+JD_PARSE_SCHEMA = os.environ.get("JD_PARSE_SCHEMA", "jobs")
+JD_PARSE_TABLE = os.environ.get("JD_PARSE_TABLE", "jd_structured")
 CV_PATH = "cv/master cv-optimise_origin.pdf"
 
 
@@ -71,25 +75,25 @@ def main():
     print(f"  resume_id: {stored.id}")
     resume_id = stored.id
 
-    # 4. Fetch all jobs with descriptions
-    print("\n[3] Fetching jobs with descriptions...")
-    jobs_resp = (
-        supabase.schema("jobs")
-        .table("jobs")
-        .select("id, job_title, job_description")
-        .not_.is_("job_description", "null")
+    # 4. Fetch structured JDs with status=ok
+    print("\n[3] Fetching structured JDs (status=ok)...")
+    jd_resp = (
+        supabase.schema(JD_PARSE_SCHEMA)
+        .table(JD_PARSE_TABLE)
+        .select("id, job_id, job_title, required_skills, preferred_skills, jd_raw, jd_hash, status")
+        .eq("status", "ok")
         .order("created_at")
         .execute()
     )
-    jobs = [j for j in jobs_resp.data if j.get("job_description") and len(j["job_description"].strip()) > 50]
-    print(f"  got {len(jobs)} jobs")
+    structured_rows = jd_resp.data if jd_resp.data else []
+    print(f"  got {len(structured_rows)} parsed JDs from {JD_PARSE_SCHEMA}.{JD_PARSE_TABLE}")
 
-    if not jobs:
-        print("  No jobs found! Aborting.")
+    if not structured_rows:
+        print("  No parsed JDs found! Run scripts/parse_jd_structured.py first.")
         sys.exit(1)
 
     # 5. Score all jobs
-    print(f"\n[4] Scoring {len(jobs)} jobs × {len(list_platforms())} platforms...")
+    print(f"\n[4] Scoring {len(structured_rows)} jobs × {len(list_platforms())} platforms...")
     t_start = time.time()
     platforms = list_platforms()
     scorers = {p: get_platform_scorer(p) for p in platforms}
@@ -98,13 +102,26 @@ def main():
     scores_written = 0
     errors = 0
 
-    for idx, job in enumerate(jobs, 1):
-        job_id = job["id"]
-        job_title = job.get("job_title") or ""
-        job_desc = job.get("job_description") or ""
+    for idx, row in enumerate(structured_rows, 1):
+        jd_structured_id = row["id"]
+        job_id = row["job_id"]
 
-        jd = JobDescription(raw_text=job_desc, job_title=job_title)
-        job_short = job_title[:30] if job_title else job_id[:8]
+        # Build JDStructured from row data
+        from ats_score.jd_parse import JDStructured
+
+        parsed = JDStructured(
+            id=row["id"],
+            job_id=row["job_id"],
+            job_title=row.get("job_title", ""),
+            required_skills=row.get("required_skills") or [],
+            preferred_skills=row.get("preferred_skills") or [],
+            jd_raw=row.get("jd_raw", ""),
+            jd_hash=row.get("jd_hash", ""),
+            status=row.get("status", "ok"),
+        )
+        jd = jd_structured_to_job_description(parsed)
+        job_title = jd.job_title
+        job_short = job_title[:30] if job_title else str(job_id)[:8]
 
         for platform in platforms:
             try:
@@ -128,6 +145,8 @@ def main():
                     model_versions=result.config.model_versions,
                     config=dataclasses.asdict(result.config),
                     config_hash=config_hash,
+                    jd_structured_id=jd_structured_id,
+                    scorer_input_source="jd_structured",
                     created_at=datetime.now(timezone.utc),
                 )
 
@@ -140,12 +159,12 @@ def main():
 
             except Exception as e:
                 errors += 1
-                print(f"  ERROR [{idx}/{len(jobs)}] {platform.value}: {job_short} → {e}")
+                print(f"  ERROR [{idx}/{len(structured_rows)}] {platform.value}: {job_short} → {e}")
 
         if idx % 50 == 0:
             elapsed = time.time() - t_start
             rate = idx / elapsed
-            print(f"  [{idx}/{len(jobs)}] {int(elapsed)}s, {rate:.1f} jobs/s, "
+            print(f"  [{idx}/{len(structured_rows)}] {int(elapsed)}s, {rate:.1f} jobs/s, "
                   f"{scores_written} scores, {errors} errors")
 
     elapsed = time.time() - t_start
@@ -226,11 +245,11 @@ def main():
     print(f"{'=' * 60}")
 
     # Find jobs scored by all platforms
-    job_scores: dict[str, dict[str, float]] = {}
-    for job in jobs:
-        jid = job["id"]
-        job_title = job.get("job_title") or "Untitled"
-        job_scores[jid] = {"_title": job_title}
+    job_scores: dict[str, dict[str, Any]] = {}
+    for row in structured_rows:
+        jid_str = str(row["job_id"])
+        job_title = row.get("job_title") or "Untitled"
+        job_scores[jid_str] = {"_title": job_title}
 
     # Re-query the latest scores for this resume
     stored_scores = storage.get_latest_scores_for_resume(resume_id)

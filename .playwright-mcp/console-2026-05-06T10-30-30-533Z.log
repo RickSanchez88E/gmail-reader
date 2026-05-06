@@ -1,0 +1,57 @@
+[    1669ms] [LOG] 1778015183896 @ chrome-extension://nfmlkliedggdodlbgghmmchhgckjoaml/sharebx.js:7
+[    1669ms] [LOG] 1778015183896 @ chrome-extension://nfmlkliedggdodlbgghmmchhgckjoaml/sharebx.js:19
+[    1679ms] [LOG] cssjs @ chrome-extension://nfmlkliedggdodlbgghmmchhgckjoaml/css.js:329
+[    1796ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063432255&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[    2462ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063432900&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[    4467ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063434996&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[    8972ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063439501&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[    8973ms] [ERROR]  ERROR  [Statsig] A networking error occurred during POST request to https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063439501&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1. TypeError: Failed to fetch TypeError: Failed to fetch
+    at o (https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:59:3287)
+    at Kd (https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:5:117112)
+    at l (https://chatgpt.com/cdn/assets/3575f801-gcvigsw7hcc3z007.js:1:631)
+    at https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:3:35920 @ https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:60
+[    8988ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063439517&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[    8988ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063439517&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=200&gz=1:0
+[    8988ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063439517&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=42&gz=1:0
+[    9492ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063440022&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[    9492ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063440022&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=200&gz=1:0
+[    9492ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063440022&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=42&gz=1:0
+[   11497ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063442026&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[   11497ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063442026&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=200&gz=1:0
+[   11497ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063442026&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=42&gz=1:0
+[   16000ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063446530&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[   16000ms] [ERROR]  ERROR  [Statsig] A networking error occurred during POST request to https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063446530&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1. TypeError: Failed to fetch TypeError: Failed to fetch
+    at o (https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:59:3287)
+    at Kd (https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:5:117112)
+    at l (https://chatgpt.com/cdn/assets/3575f801-gcvigsw7hcc3z007.js:1:631)
+    at https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:3:35920 @ https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:60
+[   16001ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063446530&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=200&gz=1:0
+[   16001ms] [ERROR]  ERROR  [Statsig] A networking error occurred during POST request to https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063446530&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=200&gz=1. TypeError: Failed to fetch TypeError: Failed to fetch
+    at o (https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:59:3287)
+    at Kd (https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:5:117112)
+    at l (https://chatgpt.com/cdn/assets/3575f801-gcvigsw7hcc3z007.js:1:631)
+    at https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:3:35920 @ https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:60
+[   16001ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063446530&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=42&gz=1:0
+[   16001ms] [ERROR]  ERROR  [Statsig] A networking error occurred during POST request to https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063446530&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=42&gz=1. TypeError: Failed to fetch TypeError: Failed to fetch
+    at o (https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:59:3287)
+    at Kd (https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:5:117112)
+    at l (https://chatgpt.com/cdn/assets/3575f801-gcvigsw7hcc3z007.js:1:631)
+    at https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:3:35920 @ https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:60
+[   17704ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063448235&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[   18206ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063448737&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[   20210ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063450741&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[   24714ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063455244&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1:0
+[   24715ms] [ERROR]  ERROR  [Statsig] A networking error occurred during POST request to https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063455244&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=6&gz=1. TypeError: Failed to fetch TypeError: Failed to fetch
+    at o (https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:59:3287)
+    at Kd (https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:5:117112)
+    at l (https://chatgpt.com/cdn/assets/3575f801-gcvigsw7hcc3z007.js:1:631)
+    at https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:3:35920 @ https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:60
+[   49711ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063480241&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=200&gz=1:0
+[   50214ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063480745&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=200&gz=1:0
+[   52216ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063482747&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=200&gz=1:0
+[   56719ms] [ERROR] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT @ https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063487250&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=200&gz=1:0
+[   56719ms] [ERROR]  ERROR  [Statsig] A networking error occurred during POST request to https://chatgpt.com/ces/v1/rgstr?k=client-nb0qtYlZuy2tCMN5s5ncnuIBCJncjRViT0IzFm7GqST&st=javascript-client&sv=3.32.6&t=1778063487250&sid=0ccb0bb7-4f58-4a0a-a3d9-aaad75f98dfc&ec=200&gz=1. TypeError: Failed to fetch TypeError: Failed to fetch
+    at o (https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:59:3287)
+    at Kd (https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:5:117112)
+    at l (https://chatgpt.com/cdn/assets/3575f801-gcvigsw7hcc3z007.js:1:631)
+    at https://chatgpt.com/cdn/assets/4813494d-lrbbzpagu8bwtt0h.js:3:35920 @ https://chatgpt.com/cdn/assets/2340486e-rg57xung70zkn629.js:60

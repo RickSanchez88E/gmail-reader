@@ -95,3 +95,50 @@ class TestEvidenceQA:
         result = self.qa().verify(jd, picked, [], self._ontology())
         assert len(result.accepted_picked) == 1
         assert result.accepted_picked[0].qa_status == "passed_altlabel"
+
+    def test_passed_embedding_for_semantic_match(self):
+        """When altLabel misses but cosine similarity >= threshold, passes via embedding."""
+        from ats_score.jd_parse_v3.models import PickedSkill
+
+        # Build a controllable embedder: returns vectors where dot product is predictable
+        class _VecEmbedder:
+            dim = 2
+            def __init__(self, vec_map):
+                self._map = vec_map
+            def embed(self, texts):
+                return [self._map.get(t, [0.0] * self.dim) for t in texts]
+
+        # Two vectors with known cosine similarity
+        # desc_vec = [1, 0], evidence_vec = [0.8, 0.6] → cosine = 0.8/(1*1) = 0.8 ≥ 0.70
+        desc_vec = [1.0, 0.0]
+        evidence_vec = [0.8, 0.6]
+        embedder = _VecEmbedder({
+            "Docker container platform": desc_vec,
+            "containerization tools": evidence_vec,
+        })
+
+        ontology = {
+            "esco:docker": _OntologyRow(
+                preferred_label="Docker",
+                alt_labels=["docker engine"],
+                description="Docker container platform",
+                embedding=desc_vec,
+            )
+        }
+
+        from ats_score.jd_parse_v3.qa import EvidenceQA
+        from ats_score.jd_parse_v3.config import JDParseV3Config
+        qa_cfg = JDParseV3Config(evidence_irrelevant_embedding_min=0.70)
+        qa = EvidenceQA(embedder=embedder, config=qa_cfg)
+
+        jd = "Experience with containerization tools required"
+        picked = [PickedSkill(
+            skill_id="esco:docker", requirement_kind="required",
+            evidence_span="containerization tools",
+            evidence_char_start=15, evidence_char_end=37,
+            section_label="skills", confidence=0.85, llm_reasoning="")]
+
+        result = qa.verify(jd, picked, [], ontology)
+        assert len(result.accepted_picked) == 1
+        assert result.accepted_picked[0].qa_status == "passed_embedding"
+        assert result.accepted_picked[0].evidence[0].similarity is not None

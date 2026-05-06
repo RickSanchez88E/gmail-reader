@@ -16,8 +16,6 @@ from ats_score.schemas import (
 from ats_score.platforms.base import PlatformScorer
 from ats_score.layers.keyword import ChunkedKeywordScorer
 from ats_score.layers.risk import detect_keyword_gap
-from ats_score.extract import extract_keywords
-
 TALEO_CONFIG = ScorerConfig(
     scorer_version="1.1.0",
     weights={"required": 0.70, "preferred": 0.20, "bm25_chunk": 0.10},
@@ -46,14 +44,8 @@ class TaleoScorer(PlatformScorer):
         return Platform.TALEO_LEGACY
 
     def score(self, resume: Resume, jd: JobDescription) -> PlatformScore:
-        # Step 1: resolve required/preferred keywords
-        if jd.required_skills:
-            required_keywords = list(jd.required_skills)
-            preferred_keywords: list[str] = []
-        else:
-            extracted = extract_keywords(jd.raw_text)
-            required_keywords = extracted["required"]
-            preferred_keywords = extracted["preferred"]
+        required_keywords = list(jd.required_skills)
+        preferred_keywords = list(jd.preferred_skills)
 
         # Step 2: split resume into chunks
         resume_chunks = self._split_chunks(resume.raw_text)
