@@ -44,7 +44,7 @@ class LLMSelector:
         self._model = model
         self._config = config
 
-    def select(self, jd_raw: str, chunks: list[JDChunk],
+    def select(self, jd_raw: str, _chunks: list[JDChunk],
                candidates: list[SkillCandidate]) -> SelectorOutput:
         valid_ids = {c.skill_id for c in candidates}
         menu = "\n".join(
@@ -57,7 +57,7 @@ class LLMSelector:
             f"CANDIDATE SKILL MENU (valid skill_ids):\n{menu}"
         )
 
-        for attempt in range(self._config.selector_max_retries + 2):
+        for _ in range(self._config.selector_max_retries + 2):
             raw = self._call_llm(user_prompt)
             parsed = self._parse_response(raw, valid_ids, jd_raw)
             if parsed is not None:
@@ -92,7 +92,7 @@ class LLMSelector:
                     raise
         return ""
 
-    def _parse_response(self, raw: str, valid_ids: set[str],
+    def _parse_response(self, raw: str, _valid_ids: set[str],
                         jd_raw: str) -> SelectorOutput | None:
         try:
             data = json.loads(raw)
