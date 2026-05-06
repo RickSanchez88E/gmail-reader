@@ -125,8 +125,8 @@ Per-JD parse result.
 | `last_attempted_at` | TIMESTAMPTZ | |
 | `required_skill_ids` | TEXT[] | Accepted ontology skill IDs (ESCO / O*NET / `local:`) marked required. May contain any source from `skill_ontology`. |
 | `preferred_skill_ids` | TEXT[] | Same, preferred. |
-| `required_candidate_ids` | UUID[] | Accepted local candidates (only `approved` / `approved_pending_review` consumed by scorer). `status=candidate` rows are recorded for governance but ignored by scorer. |
-| `preferred_candidate_ids` | UUID[] | Same, preferred. Same `status=candidate` exclusion rule. |
+| `required_candidate_ids` | UUID[] | **Only** `approved` / `approved_pending_review` local candidates. `status=candidate` new skills are recorded in `skill_candidates` + `skill_candidate_observations` + `qa_report` but **never** written here. |
+| `preferred_candidate_ids` | UUID[] | Same. `status=candidate` new skills excluded. |
 | `min_years_experience` | INT NULL | |
 | `education_level` | TEXT NULL | |
 | `jd_hash` | TEXT | sha256(jd_raw) for idempotency. |
@@ -193,7 +193,7 @@ Per-JD parse result.
 }
 ```
 
-Scorer **only** consumes top-level array fields and `qa_report.accepted`. `dropped` / `warnings` / `llm_reasoning` are debug/audit only.
+Scorer **only** consumes top-level array fields and `qa_report.accepted`. `dropped_picked`, `dropped_new_candidates`, `warnings`, and `llm_reasoning` are debug/audit only.
 
 ## 5. Component Interfaces
 
@@ -318,7 +318,7 @@ class QA(Protocol):
    - Else → `failed_evidence_irrelevant`
 3. **Section sanity:** if `section_label ∈ low_signal_sections` (default `{about, responsibilities, unknown}`) → emit warning, do not fail.
 
-**QA output feeds pipeline status logic:** `accepted_picked` + `accepted_new_candidates` together determine whether status is `ok`, `ok_with_warnings`, `partial`, or `failed_qa`. `dropped_picked` populates `qa_report.dropped`; `dropped_new_candidates` are recorded only in `qa_report` (they never reach the candidate table because they failed evidence validation).
+**QA output feeds pipeline status logic:** `accepted_picked` determines status (`ok`, `ok_with_warnings`, `partial`, `failed_qa`). `dropped_picked` populates `qa_report.dropped_picked`. Valid new candidates (passed evidence validation) are recorded in `skill_candidates` + `skill_candidate_observations` as `status=candidate`; their evidence is saved but they do **not** populate `required_candidate_ids` / `preferred_candidate_ids` until promoted. `dropped_new_candidates` populate `qa_report.dropped_new_candidates` only.
 
 ### 5.6 `candidate_router.py`
 ```python
@@ -364,18 +364,18 @@ Sole entry point. `scripts/parse_jd_v3.py` constructs default pipeline and loops
 
 ### 6.1 `jd_skills_v3.status` values
 
-Status is computed over **all accepted skills**: picked ontology skills that passed QA *plus* new candidates whose evidence spans passed evidence validation (they are recorded as `status=candidate` observations, but still count as "passed" for status purposes since the evidence was real).
+**Status is computed over picked skills only.** New candidate evidence spans are validated, but fresh `status=candidate` skills are governance-only — they are recorded in `skill_candidates` + `skill_candidate_observations` + `qa_report.accepted_new_candidates` but never written to `required_candidate_ids` / `preferred_candidate_ids`. They do **not** affect status computation.
 
 | status | meaning | written | scorer reads |
 |---|---|---|---|
-| `ok` | 100% of all skills (picked + new candidates) passed evidence validation; 0 dropped, 0 warnings | yes | yes |
-| `ok_with_warnings` | 100% passed; dropped items (e.g., fuzzy offset recovery, low_signal_section, or dropped picked skills below violation threshold) present | yes | yes |
-| `partial` | ≥1 skill passed AND ≥1 skill failed (across both picked and new candidates) | yes (only passed) | yes |
-| `failed_qa` | 0 skills passed total (0 picked + 0 new candidates with valid evidence) | yes (empty arrays + qa_report) | no |
+| `ok` | 100% picked passed QA; 0 dropped picked, 0 warnings | yes | yes |
+| `ok_with_warnings` | 100% picked passed QA; warnings present (fuzzy offset recovery, low_signal_section, etc.) **but no picked skills were dropped** | yes | yes |
+| `partial` | ≥1 picked passed QA AND ≥1 picked failed QA or was dropped by selector (e.g., candidate_id_violation below threshold) | yes (only passed) | yes |
+| `failed_qa` | 0 picked passed QA. Governance evidence retained in `qa_report` (observations, dropped_picked, dropped_new_candidates, warnings) for diagnosis and reprocessing | yes (empty skill arrays + full qa_report) | no |
 | `failed_schema` | Selector unrecoverable after retries (invalid ratio exceeded threshold) | yes (empty arrays + error_detail) | no |
 | `failed_endpoint` | LLM/embedder/DB transient failure after retries | yes (empty arrays) | no |
 
-**Edge case:** If 0 picked ontology skills pass QA but ≥1 new candidate evidence spans are valid, status is `partial` (the accepted new candidates are written to `required_candidate_ids` / `preferred_candidate_ids` as `status=candidate` observations for governance, and the scorer will ignore them until promoted).
+**Scorer consumption rule:** `scorer reads = yes` only when `required_skill_ids` + `preferred_skill_ids` + `required_candidate_ids` + `preferred_candidate_ids` together are non-empty after filtering. If `status = ok` or `ok_with_warnings` but all arrays are empty (possible if the JD contained only candidate-level skills, none promoted), scorer still reads but receives empty inputs. This is distinct from `failed_qa` because the parse itself succeeded.
 
 Priority for status assignment: `failed_endpoint` > `failed_schema` > `failed_qa` > `partial` > `ok_with_warnings` > `ok`.
 
@@ -396,7 +396,7 @@ Priority for status assignment: `failed_endpoint` > `failed_schema` > `failed_qa
 }
 ```
 
-`error_detail` is set only on `failed_*` status. Selector violations that are dropped without failing the entire row appear in `qa_report.dropped` instead.
+`error_detail` is set only on `failed_*` status. Selector violations that are dropped without failing the entire row appear in `qa_report.dropped_picked`.
 
 ### 6.3 Retry & threshold matrix
 
@@ -521,7 +521,7 @@ Environment variables override (`JD_PARSE_V3_*`). Test fixtures replace per-test
 ### 8.4 Property tests (hypothesis)
 - `evidence_span` is always a substring of `jd_raw` (after normalization)
 - `attempt_count` strictly monotonic per `job_id`
-- `qa_report.accepted` ⊆ top-level skill arrays; `qa_report.dropped` ∩ top-level arrays = ∅
+- `qa_report.accepted` ⊆ top-level skill arrays; `qa_report.dropped_picked` ∩ top-level arrays = ∅
 
 ### 8.5 Evaluation harness
 - `scripts/eval_v3_vs_v2.py` — same JD batch through v2 and v3, output diff report (picked deltas, QA pass rate, latency, cost).
@@ -602,7 +602,7 @@ Batch driver emits final summary: status histogram, avg/p50/p95 latency, QA pass
 
 ## 11. Future Work (out of scope for this spec)
 
-1. **`profile_parse_v3`** — apply the same taxonomy-anchored pipeline to candidate profiles (resume / self-reported skills). Terminal-state scorer (v3) reads `jd_skills_v3.required_esco_ids` ↔ `profile_skills_v3.skill_ids` directly via set/cosine, eliminating the transitional altLabel reverse-lookup. **Separate brainstorm + spec required.**
+1. **`profile_parse_v3`** — apply the same taxonomy-anchored pipeline to candidate profiles (resume / self-reported skills). Terminal-state scorer (v3) reads `jd_skills_v3.required_skill_ids` ↔ `profile_skills_v3.skill_ids` directly via set/cosine, eliminating the transitional altLabel reverse-lookup. **Separate brainstorm + spec required.**
 2. Multi-language ontology activation per job locale.
 3. Active learning loop: candidates approved by humans automatically tune retriever / selector prompts.
 4. Real-time parse API (current scope: batch only).
