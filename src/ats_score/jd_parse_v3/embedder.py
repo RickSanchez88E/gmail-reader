@@ -9,6 +9,21 @@ class Embedder(Protocol):
     def embed(self, texts: list[str]) -> list[list[float]]: ...
 
 
+class MockEmbedder:
+    """Deterministic embedder for tests only."""
+    def __init__(self, dim: int = 384):
+        self.dim = dim
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        import hashlib
+        out = []
+        for t in texts:
+            h = hashlib.sha256(t.encode()).digest()
+            vec = [((h[i % len(h)] / 255.0) * 2 - 1) for i in range(self.dim)]
+            out.append(vec)
+        return out
+
+
 class LocalSTEmbedder:
     _MODEL_NAME = "BAAI/bge-small-en-v1.5"
 
