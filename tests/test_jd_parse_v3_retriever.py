@@ -28,7 +28,6 @@ class TestHybridRetriever:
     def retriever(self):
         from ats_score.jd_parse_v3.retriever import HybridRetriever
         from ats_score.jd_parse_v3.embedder import MockEmbedder
-        from ats_score.jd_parse_v3.models import JDChunk, SkillCandidate
         return HybridRetriever(
             ontology=MINI_ONTOLOGY,
             embedder=MockEmbedder(dim=384),

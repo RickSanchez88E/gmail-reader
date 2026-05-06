@@ -78,11 +78,11 @@ class HybridRetriever:
         ranked: dict[str, dict] = {}
 
         sorted_bm25 = sorted(bm25_scores.items(), key=lambda x: -x[1])[:self._lexical_top_k]
-        for rank, (sid, v) in enumerate(sorted_bm25):
+        for rank, (sid, _) in enumerate(sorted_bm25):
             ranked[sid] = {"bm25_rank": rank, "semantic_rank": None}
 
         sorted_sem = sorted(semantic_scores.items(), key=lambda x: -x[1])[:self._semantic_top_k]
-        for rank, (sid, v) in enumerate(sorted_sem):
+        for rank, (sid, _) in enumerate(sorted_sem):
             if sid not in ranked:
                 ranked[sid] = {"bm25_rank": None, "semantic_rank": rank}
             else:
