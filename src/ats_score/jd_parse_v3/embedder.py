@@ -15,7 +15,7 @@ class LocalSTEmbedder:
     def __init__(self, model_name: str | None = None):
         from sentence_transformers import SentenceTransformer
         self._model = SentenceTransformer(model_name or self._MODEL_NAME)
-        self.dim = self._model.get_sentence_embedding_dimension()
+        self.dim = self._model.get_embedding_dimension()
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:

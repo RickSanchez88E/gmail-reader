@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import pytest
-
 
 class MockEmbedder:
     """Deterministic embedder for tests."""
