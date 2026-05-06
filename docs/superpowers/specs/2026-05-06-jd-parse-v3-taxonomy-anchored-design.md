@@ -94,6 +94,8 @@ LLM-reported skills not yet in the ontology.
 
 **No surface_form unique constraint.** Dedupe is router responsibility.
 
+**Scorer consumption rule:** `status=candidate` rows are persisted for governance and promotion-queue tracking but are **not** consumed by the scorer. Only `approved` and `approved_pending_review` candidate IDs appear in `jd_skills_v3.required_candidate_ids` / `preferred_candidate_ids`.
+
 ### 4.3 `jobs.skill_candidate_observations` (new)
 
 Per-(candidate, JD, evidence) record for review and counting.
@@ -121,10 +123,10 @@ Per-JD parse result.
 | `job_id` | UUID | |
 | `attempt_count` | INT | Monotonically increasing per job_id. |
 | `last_attempted_at` | TIMESTAMPTZ | |
-| `required_esco_ids` | TEXT[] | Accepted ontology skill IDs marked required. |
-| `preferred_esco_ids` | TEXT[] | Same, preferred. |
-| `required_candidate_ids` | UUID[] | Accepted local candidates (only `approved` / `approved_pending_review` consumed by scorer). |
-| `preferred_candidate_ids` | UUID[] | Same, preferred. |
+| `required_skill_ids` | TEXT[] | Accepted ontology skill IDs (ESCO / O*NET / `local:`) marked required. May contain any source from `skill_ontology`. |
+| `preferred_skill_ids` | TEXT[] | Same, preferred. |
+| `required_candidate_ids` | UUID[] | Accepted local candidates (only `approved` / `approved_pending_review` consumed by scorer). `status=candidate` rows are recorded for governance but ignored by scorer. |
+| `preferred_candidate_ids` | UUID[] | Same, preferred. Same `status=candidate` exclusion rule. |
 | `min_years_experience` | INT NULL | |
 | `education_level` | TEXT NULL | |
 | `jd_hash` | TEXT | sha256(jd_raw) for idempotency. |
@@ -164,7 +166,7 @@ Per-JD parse result.
       "llm_reasoning": "..."
     }
   ],
-  "dropped": [
+  "dropped_picked": [
     {
       "skill_id_attempted": "esco:S99.99.99",
       "drop_reason": "candidate_id_violation" | "evidence_span_violation" |
@@ -173,9 +175,17 @@ Per-JD parse result.
       "llm_reasoning": "..."
     }
   ],
+  "dropped_new_candidates": [
+    {
+      "surface_form_attempted": "Bun runtime",
+      "drop_reason": "evidence_span_violation" | "failed_span_fabricated",
+      "evidence_span_attempted": "...",
+      "llm_reasoning": "..."
+    }
+  ],
   "warnings": ["low_signal_section:requirements", "fuzzy_offset_recovered:2"],
   "config_thresholds": {
-    "candidate_id_violation_max_ratio": 0.5,
+    "invalid_item_max_ratio": 0.5,
     "evidence_irrelevant_embedding_min": 0.70,
     "altlabel_window_chars": 50
   },
@@ -272,11 +282,30 @@ class QAResult(BaseModel):
     evidence: list[Evidence]
     qa_warnings: list[str]
 
+class DroppedPicked(BaseModel):
+    skill_id_attempted: str
+    drop_reason: Literal["candidate_id_violation","evidence_span_violation",
+                         "failed_evidence_irrelevant","failed_span_fabricated"]
+    evidence_span_attempted: str
+    llm_reasoning: str
+
+class DroppedNewCandidate(BaseModel):
+    surface_form_attempted: str
+    drop_reason: Literal["evidence_span_violation","failed_span_fabricated"]
+    evidence_span_attempted: str
+    llm_reasoning: str
+
+class QAVerificationOutput(BaseModel):
+    accepted_picked: list[QAResult]
+    dropped_picked: list[DroppedPicked]
+    accepted_new_candidates: list[NewCandidate]   # passed evidence validation
+    dropped_new_candidates: list[DroppedNewCandidate]
+
 class QA(Protocol):
     def verify(self, jd_raw: str,
                picked: list[PickedSkill],
                new_candidates: list[NewCandidate],
-               ontology: dict[str, OntologyRow]) -> tuple[list[QAResult], list[NewCandidate]]:
+               ontology: dict[str, OntologyRow]) -> QAVerificationOutput:
         ...
 ```
 `OntologyRow` is a dataclass/ORM instance representing a `skill_ontology` row with `preferred_label`, `alt_labels`, `description`, and `embedding` fields.
@@ -288,6 +317,8 @@ class QA(Protocol):
    - **(b)** Else `cosine(embed(evidence_span), embed(skill.description)) ≥ evidence_irrelevant_embedding_min` (default 0.70)? → `passed_embedding`
    - Else → `failed_evidence_irrelevant`
 3. **Section sanity:** if `section_label ∈ low_signal_sections` (default `{about, responsibilities, unknown}`) → emit warning, do not fail.
+
+**QA output feeds pipeline status logic:** `accepted_picked` + `accepted_new_candidates` together determine whether status is `ok`, `ok_with_warnings`, `partial`, or `failed_qa`. `dropped_picked` populates `qa_report.dropped`; `dropped_new_candidates` are recorded only in `qa_report` (they never reach the candidate table because they failed evidence validation).
 
 ### 5.6 `candidate_router.py`
 ```python
@@ -333,14 +364,18 @@ Sole entry point. `scripts/parse_jd_v3.py` constructs default pipeline and loops
 
 ### 6.1 `jd_skills_v3.status` values
 
+Status is computed over **all accepted skills**: picked ontology skills that passed QA *plus* new candidates whose evidence spans passed evidence validation (they are recorded as `status=candidate` observations, but still count as "passed" for status purposes since the evidence was real).
+
 | status | meaning | written | scorer reads |
 |---|---|---|---|
-| `ok` | 100% picked passed evidence QA, 0 dropped, 0 warnings | yes | yes |
-| `ok_with_warnings` | 100% picked passed; dropped new_candidates, fuzzy offset recovery, or low_signal_section warnings present | yes | yes |
-| `partial` | ≥1 picked passed AND ≥1 picked failed | yes (only passed) | yes |
-| `failed_qa` | 0 picked passed | yes (empty arrays + qa_report) | no |
-| `failed_schema` | Selector unrecoverable after retries | yes (empty arrays + error_detail) | no |
+| `ok` | 100% of all skills (picked + new candidates) passed evidence validation; 0 dropped, 0 warnings | yes | yes |
+| `ok_with_warnings` | 100% passed; dropped items (e.g., fuzzy offset recovery, low_signal_section, or dropped picked skills below violation threshold) present | yes | yes |
+| `partial` | ≥1 skill passed AND ≥1 skill failed (across both picked and new candidates) | yes (only passed) | yes |
+| `failed_qa` | 0 skills passed total (0 picked + 0 new candidates with valid evidence) | yes (empty arrays + qa_report) | no |
+| `failed_schema` | Selector unrecoverable after retries (invalid ratio exceeded threshold) | yes (empty arrays + error_detail) | no |
 | `failed_endpoint` | LLM/embedder/DB transient failure after retries | yes (empty arrays) | no |
+
+**Edge case:** If 0 picked ontology skills pass QA but ≥1 new candidate evidence spans are valid, status is `partial` (the accepted new candidates are written to `required_candidate_ids` / `preferred_candidate_ids` as `status=candidate` observations for governance, and the scorer will ignore them until promoted).
 
 Priority for status assignment: `failed_endpoint` > `failed_schema` > `failed_qa` > `partial` > `ok_with_warnings` > `ok`.
 
@@ -369,8 +404,7 @@ Priority for status assignment: `failed_endpoint` > `failed_schema` > `failed_qa
 |---|---|---|
 | `JSON_PARSE_FAIL` | Retry once same prompt | `selector_max_retries=1` |
 | `PYDANTIC_VALIDATION_FAIL` | Retry once same prompt | same |
-| `CANDIDATE_ID_VIOLATION` per skill | Drop violating skill if violation ratio ≤ `candidate_id_violation_max_ratio` (default 0.5); else retry with corrective addendum once, then `failed_schema` | configurable |
-| `EVIDENCE_SPAN_VIOLATION` per skill | System-correct via `find()`. If correction fails: drop if violation ratio ≤ `evidence_span_violation_max_ratio` (default 0.5); else retry with corrective addendum, then `failed_schema` | configurable |
+| Selector violation (any type) | 1. Attempt per-item repair (`evidence_span` → fuzzy `find()`; `candidate_id` → no repair). 2. Compute `invalid_ratio = invalid_count / total_picked`. 3. If `invalid_ratio ≤ threshold` (default 0.5): **drop invalid items**, keep valid ones, do NOT retry. 4. If `invalid_ratio > threshold`: retry once with corrective prompt addendum, then `failed_schema` if still above threshold. | `selector_max_retries=1`, `invalid_item_max_ratio=0.5` |
 | LLM endpoint 5xx / timeout | Exponential backoff `[1s, 3s, 9s]` (default) | `llm_max_retries=3` |
 | Embedder failure | Same backoff | same |
 | DB write failure | Transaction rollback; raise to caller | none (caller handles) |
@@ -442,8 +476,7 @@ class JDParseV3Config(BaseModel):
     rrf_k_constant: int = 60
     # selector
     selector_max_retries: int = 1
-    candidate_id_violation_max_ratio: float = 0.5
-    evidence_span_violation_max_ratio: float = 0.5
+    invalid_item_max_ratio: float = 0.5
     # qa
     altlabel_window_chars: int = 50
     evidence_irrelevant_embedding_min: float = 0.70
