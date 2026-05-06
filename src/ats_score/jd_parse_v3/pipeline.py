@@ -53,6 +53,7 @@ class JDParseV3Pipeline:
             t0 = time.monotonic()
             resolved = self._router.upsert_and_record(
                 qa_out.accepted_new_candidates, job_id, company_id)
+            _ = resolved  # consumed by writer for observations
             timings["write"] = (time.monotonic() - t0) * 1000
 
             status = self._compute_status(selector_out, qa_out)
