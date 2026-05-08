@@ -83,9 +83,24 @@ class NewCandidate(BaseModel):
     llm_reasoning: str = ""
 
 
+class LLMMeta(BaseModel):
+    model: str = ""
+    endpoint: str = ""
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    finish_reason: str = ""
+    prompt_chars: int = 0
+    candidate_count: int = 0
+    retry_count: int = 0
+    max_tokens: int = 4096
+    raw_output_snippet: str = ""
+
+
 class SelectorOutput(BaseModel):
     picked: list[PickedSkill] = Field(default_factory=list)
     new_candidates: list[NewCandidate] = Field(default_factory=list)
+    llm_meta: LLMMeta | None = None
 
 
 class QAResult(BaseModel):

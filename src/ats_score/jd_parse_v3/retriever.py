@@ -69,6 +69,9 @@ class HybridRetriever:
         for sid, row in self._skills.items():
             emb = row.get("embedding")
             if emb is not None:
+                if isinstance(emb, str):
+                    import json as _json
+                    emb = _json.loads(emb)
                 semantic_scores[sid] = _cosine(query_embedding, emb)
 
         return self._rrf_fuse(bm25_scores, semantic_scores)

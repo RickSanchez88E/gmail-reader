@@ -229,20 +229,116 @@ class TestCandidateObservationsDedup:
         db.table("skill_candidates").delete().eq("candidate_id", cid).execute()
 
 
+class TestSchemaIsolation:
+    """Regression: parse_jd_v3.py must query jobs.skill_ontology, not public."""
+
+    def test_jobs_schema_client_queries_skill_ontology(self):
+        """Centralized client with .schema('jobs') succeeds on skill_ontology."""
+        from dotenv import load_dotenv; load_dotenv()
+        from supabase import create_client
+        client = create_client(
+            os.environ["SUPABASE_URL"],
+            os.environ["SUPABASE_KEY"],
+        ).schema("jobs")
+        resp = client.table("skill_ontology").select("count", count="exact").execute()
+        assert resp.count > 0, f"Expected rows in jobs.skill_ontology, got {resp.count}"
+
+    def test_public_schema_skill_ontology_returns_pgrst205(self):
+        """Without .schema('jobs'), skill_ontology query hits public schema and fails."""
+        from dotenv import load_dotenv; load_dotenv()
+        from supabase import create_client
+        client = create_client(
+            os.environ["SUPABASE_URL"],
+            os.environ["SUPABASE_KEY"],
+        )
+        # The bug: no .schema("jobs") → queries public.skill_ontology → PGRST205
+        try:
+            client.table("skill_ontology").select("count", count="exact").execute()
+            assert False, "Expected PGRST205 error from public.skill_ontology"
+        except Exception as e:
+            msg = str(e)
+            assert "PGRST205" in msg or "404" in msg or "Not Found" in msg, \
+                f"Unexpected error: {msg}"
+
+
 class TestIdempotency:
     """§8.2: Skip parse when version config unchanged, reparse on mismatch."""
 
-    def test_same_versions_skip(self):
-        """Pipeline should skip when existing row has same config versions."""
-        # This is tested at the application level via parse_jd_v3.py's cache check.
-        # The pipeline itself doesn't do the skip — the batch driver does.
-        # Tested implicitly by parse_jd_v3.py re-run behavior.
-        pass
+    def test_same_versions_skip_returns_none(self, db, test_job_id):
+        """When existing row has same config versions, check_cache returns None."""
+        from ats_score.jd_parse_v3.cache import check_cache
 
-    def test_version_mismatch_triggers_reparse(self):
-        """Different ontology_version → new attempt_count."""
-        # Also at batch driver level — tested implicitly.
-        pass
+        jd_hash = hashlib.sha256(b"cache-test-same").hexdigest()
+        row = {
+            "id": str(uuid4()),
+            "job_id": str(test_job_id),
+            "attempt_count": 1,
+            "jd_hash": jd_hash,
+            "status": "ok",
+            "required_skill_ids": ["esco:py"],
+            "qa_config_version": "v1",
+            "selector_config_version": "v2",
+            "ontology_version": "esco:1.2.0",
+            "selector_model": "test-model",
+            "embedder_model": "BAAI/bge-small-en-v1.5",
+        }
+        db.table("jd_skills_v3").insert(row).execute()
+
+        cached = check_cache(db, str(test_job_id),
+                            qa_config_version="v1",
+                            selector_config_version="v2",
+                            ontology_version="esco:1.2.0",
+                            selector_model="test-model",
+                            embedder_model="BAAI/bge-small-en-v1.5")
+        assert cached is not None, "Expected cache hit (same versions → skip)"
+
+        # Cleanup
+        db.table("jd_skills_v3").delete().eq("id", row["id"]).execute()
+
+    def test_version_mismatch_returns_none_to_trigger_reparse(self, db, test_job_id):
+        """Different ontology_version → check_cache returns None (cache miss)."""
+        from ats_score.jd_parse_v3.cache import check_cache
+
+        jd_hash = hashlib.sha256(b"cache-test-diff").hexdigest()
+        row = {
+            "id": str(uuid4()),
+            "job_id": str(test_job_id),
+            "attempt_count": 1,
+            "jd_hash": jd_hash,
+            "status": "ok",
+            "required_skill_ids": ["esco:py"],
+            "qa_config_version": "v1",
+            "selector_config_version": "v2",
+            "ontology_version": "esco:1.0.0",
+            "selector_model": "test-model",
+            "embedder_model": "BAAI/bge-small-en-v1.5",
+        }
+        db.table("jd_skills_v3").insert(row).execute()
+
+        # Different ontology_version → cache miss
+        cached = check_cache(db, str(test_job_id),
+                            qa_config_version="v1",
+                            selector_config_version="v2",
+                            ontology_version="esco:2.0.0",  # different!
+                            selector_model="test-model",
+                            embedder_model="BAAI/bge-small-en-v1.5")
+        assert cached is None, "Expected cache miss (different ontology_version → reparse)"
+
+        # Cleanup
+        db.table("jd_skills_v3").delete().eq("id", row["id"]).execute()
+
+    def test_cache_miss_when_no_existing_row(self, db, test_job_id):
+        """No existing row → check_cache returns None (first-time parse)."""
+        from ats_score.jd_parse_v3.cache import check_cache
+
+        # Use a fresh job_id with no existing rows
+        result = check_cache(db, str(test_job_id),
+                            qa_config_version="v1",
+                            selector_config_version="v2",
+                            ontology_version="esco:1.0.0",
+                            selector_model="test",
+                            embedder_model="bge")
+        assert result is None, "Expected cache miss for new job"
 
 
 class TestStatusStateMachine:

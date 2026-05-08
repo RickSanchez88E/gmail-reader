@@ -61,3 +61,80 @@ BEGIN
         CREATE POLICY anon_update_jd_structured ON jobs.jd_structured FOR UPDATE TO anon USING (true) WITH CHECK (true);
     END IF;
 END $$;
+
+
+
+
+
+
+
+
+
+P0 — Stop large runs
+- 禁止一次跑 20 条。
+- smoke test 默认 LIMIT=3，最多 LIMIT=5。
+- 单条 JD 加 timeout，例如 60s。
+- 每条输出进度：index/status/picked/duration/error_type。
+
+P0 — Clean only smoke-test data
+- 不允许全表 DELETE。
+- 用 run_id 或 source/test marker 精准清理。
+- DB 写入必须验证成功率 100%。
+
+P0 — Fix DB conflict semantics
+- 临时方案：ON CONFLICT DO UPDATE。
+- 正式方案：引入 run_id，避免复用 (job_id, attempt_count) 导致冲突。
+- 每次 smoke test 结果可追踪，不覆盖未知历史数据。
+
+P0 — Prompt compression without blind truncation
+- 不直接 jd_raw[:3000]。
+- 先抽取 requirements / qualifications / skills / tech stack 等相关 section。
+- section extraction 失败时再 fallback 到前 3000–4000 chars。
+
+P0 — Candidate cap with fallback
+- 第一轮 top_cands=15。
+- 如果 empty / failed_schema / failed_qa，则 retry with top_cands=30。
+- 禁止一次传 60+ candidates。
+
+P0 — Schema failure handling
+- JSON parse fail 不要靠补括号伪修复成 ok。
+- 标记 failed_schema。
+- 保存 raw output。
+- retry 一次压缩 prompt。
+- retry 后仍失败就落库为 failed_schema，方便统计。
+
+P0 — Acceptance criteria
+- 跑 3 条：DB write 100% 成功。
+- 不出现 duplicate key。
+- 每条耗时 < 60s，整体 < 5 min。
+- 至少能产生明确状态：ok / partial / failed_schema / failed_qa。
+- 不要求 ok 率 ≥ 40% 作为 P0 通过条件；P0 先验证管道可控、可观测、可复现。
+
+
+
+
+
+
+/claude-obsidian:wiki-query /brainstorming 根据wiki记录的内容知识,允许使用brave search or tavily or playwright mcp 进行调试 我需要一个可以落地的解决方案能拥有超过92%的成功率通过测试,
+  这个还只是20个ATS测试, 如果是全量生产环境, 这个设计完全没办法做到质量保证. 允许进行设计或者架构或者技术栈方向大改, 目标是超过90%的 final form结构获取
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+maltego
+spiderfoot

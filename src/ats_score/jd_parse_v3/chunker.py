@@ -11,9 +11,9 @@ _VALID_LABELS = frozenset({
 })
 
 _SECTION_PATTERNS = [
-    (re.compile(r"(?:SKILLS?\s*(?:&|AND)?\s*(?:REQUIREMENTS?|QUALIFICATIONS?)?)"
+    (re.compile(r"(?:\bSKILLS?\b\s*(?:&|AND)?\s*(?:REQUIREMENTS?|QUALIFICATIONS?)?)"
                 r"|(?:REQUIRED|MUST\s+HAVE)"
-                r"|(?:TECHNICAL\s+SKILLS?)"
+                r"|(?:TECHNICAL\s+SKILLS?\b)"
                 r"|(?:WHAT\s+YOU(?:'LL)?\s+BRING)", re.IGNORECASE), "skills"),
     (re.compile(r"(?:PREFERRED|NICE\s+TO\s+HAVE|BONUS|DESIRED|GOOD\s+TO\s+HAVE)", re.IGNORECASE), "skills"),
     (re.compile(r"(?:RESPONSIBILIT|WHAT\s+YOU(?:'LL)?\s+DO|THE\s+ROLE|YOUR\s+ROLE|ABOUT\s+THE\s+JOB)", re.IGNORECASE), "responsibilities"),
