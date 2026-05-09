@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from typing import TYPE_CHECKING
 
 from ats_score.layers.jobtitle import JobTitleLayer
 from ats_score.layers.keyword import ChunkedKeywordScorer
@@ -27,6 +28,9 @@ from ats_score.schemas import (
     RiskFlag,
     ScorerConfig,
 )
+
+if TYPE_CHECKING:
+    from ats_score.pairwise_features import PairwiseFeatures
 
 GREENHOUSE_CONFIG = ScorerConfig(
     scorer_version="1.1.0",
@@ -86,36 +90,68 @@ class GreenhouseScorer(PlatformScorer):
     def platform(self) -> Platform:
         return Platform.GREENHOUSE_SCORECARD
 
-    def score(self, resume: Resume, jd: JobDescription) -> PlatformScore:
+    def score(
+        self,
+        resume: Resume,
+        jd: JobDescription,
+        features: PairwiseFeatures | None = None,
+    ) -> PlatformScore:
         # 1-2. Section split
-        resume_sections = self._section.split(resume.raw_text)
-        jd_sections = self._section.split(jd.raw_text)
-        if not jd_sections:
-            jd_sections = {"experience": jd.raw_text}
-
-        # 3. Per-section BM25 scores
-        section_scores: dict[str, float] = {}
-        query_sections_for_scoring = {}
-        for section_name in self._section.SECTION_PATTERNS:
-            if section_name in jd_sections:
-                query_sections_for_scoring[section_name] = jd_sections[section_name]
-
-        if query_sections_for_scoring:
-            raw_section_scores = self._chunked.score_sections(
-                resume_sections, query_sections_for_scoring
-            )
+        if features is not None:
+            resume_sections = features.resume_sections
+            jd_sections = features.jd_sections
             section_scores = {
                 f"section_{k}": v
-                for k, v in raw_section_scores.items()
+                for k, v in features.bm25_section_scores.items()
                 if v > 0
             }
+            semantic_score = features.semantic_similarity
+            title_score = features.title_similarity
+            resume_titles = resume.job_titles or []
+            required_coverage = features.keyword_overlap_required
+            matched_required_raw = features.matched_required
+            matched_preferred_raw = features.matched_preferred
+            unmatched_required_raw = features.unmatched_required
+            unmatched_preferred_raw = features.unmatched_preferred
+        else:
+            resume_sections = self._section.split(resume.raw_text)
+            jd_sections = self._section.split(jd.raw_text)
+            if not jd_sections:
+                jd_sections = {"experience": jd.raw_text}
 
-        # 4-5. Semantic and title
-        sem = self._semantic.score(resume.raw_text, jd.raw_text)
-        semantic_score = sem.score
-        resume_titles = resume.job_titles or []
-        jt = self._jobtitle.score(resume_titles, jd.job_title)
-        title_score = jt.score
+            # 3. Per-section BM25 scores
+            section_scores = {}
+            query_sections_for_scoring = {}
+            for section_name in self._section.SECTION_PATTERNS:
+                if section_name in jd_sections:
+                    query_sections_for_scoring[section_name] = jd_sections[section_name]
+
+            if query_sections_for_scoring:
+                raw_section_scores = self._chunked.score_sections(
+                    resume_sections, query_sections_for_scoring
+                )
+                section_scores = {
+                    f"section_{k}": v
+                    for k, v in raw_section_scores.items()
+                    if v > 0
+                }
+
+            # 4-5. Semantic and title
+            sem_obj = self._semantic.score(resume.raw_text, jd.raw_text)
+            semantic_score = sem_obj.score
+            resume_titles = resume.job_titles or []
+            jt_obj = self._jobtitle.score(resume_titles, jd.job_title)
+            title_score = jt_obj.score
+            # Compute keyword coverage from scratch
+            required_kw = list(jd.required_skills)
+            preferred_kw = list(jd.preferred_skills)
+            resume_lower = resume.raw_text.lower()
+            matched_required_raw = [k for k in required_kw if k.lower() in resume_lower]
+            matched_preferred_raw = [k for k in preferred_kw if k.lower() in resume_lower]
+            unmatched_required_raw = [k for k in required_kw if k.lower() not in resume_lower]
+            unmatched_preferred_raw = [k for k in preferred_kw if k.lower() not in resume_lower]
+            total_req = len(required_kw)
+            required_coverage = len(matched_required_raw) / total_req if total_req > 0 else 0.0
 
         # 6. Build layers dict
         layers: dict[str, float] = {"semantic": semantic_score}
@@ -128,13 +164,14 @@ class GreenhouseScorer(PlatformScorer):
         final_score = round(max(0.0, min(100.0, fusion * 100)), 2)
 
         # Compute required keyword coverage for cap / penalty
-        jd_keywords = {"required": jd.required_skills, "preferred": jd.preferred_skills}
-        required_kw = jd_keywords.get("required", [])
-        preferred_kw = jd_keywords.get("preferred", [])
-        resume_lower = resume.raw_text.lower()
-        matched_req = len([k for k in required_kw if k.lower() in resume_lower])
+        required_kw = list(jd.required_skills)
+        preferred_kw = list(jd.preferred_skills)
         total_req = len(required_kw)
-        required_coverage = matched_req / total_req if total_req > 0 else 0.0
+
+        if features is None:
+            resume_lower = resume.raw_text.lower()
+            required_coverage = len(matched_required_raw) / total_req if total_req > 0 else 0.0
+        # else: required_coverage already set from features.keyword_overlap_required
 
         # critical_skill_coverage cap: if coverage < threshold, max score is 75
         cap_threshold = self.config.thresholds.get("critical_skill_coverage_cap", 0.30)
@@ -150,52 +187,59 @@ class GreenhouseScorer(PlatformScorer):
             penalty = min(missing_count * penalty_per, penalty_cap)
             final_score = round(max(0.0, final_score - penalty), 2)
 
-        # 9. Evidence (uses required_kw, preferred_kw, resume_lower from step 7-8 above)
+        # 9. Evidence
         matched_evidence: list[MatchedEvidence] = []
         missing_evidence: list[MissingEvidence] = []
 
-        # Matched evidence per section
-        for section_name in resume_sections:
-            section_text_lower = resume_sections[section_name].lower()
-            for kw in required_kw:
-                if kw.lower() in section_text_lower:
-                    matched_evidence.append(
-                        MatchedEvidence(
-                            category="skill",
-                            jd_term=kw,
-                            resume_term=kw,
-                            match_type="section",
-                            confidence=1.0,
-                        )
-                    )
-            for kw in preferred_kw:
-                if kw.lower() in section_text_lower:
-                    matched_evidence.append(
-                        MatchedEvidence(
-                            category="skill",
-                            jd_term=kw,
-                            resume_term=kw,
-                            match_type="section",
-                            confidence=0.8,
-                        )
-                    )
-
-        # Missing evidence
-        matched_all = set(m.jd_term.lower() for m in matched_evidence)
-        resume_skill_lower = [s.lower() for s in resume.skills]
-        for kw in required_kw:
-            if kw.lower() not in matched_all and kw.lower() not in resume_skill_lower:
-                section = self._find_section_for_term(kw.lower(), jd_sections)
+        if features is not None:
+            # Use pre-computed keyword lists for evidence
+            for k in matched_required_raw:
+                matched_evidence.append(
+                    MatchedEvidence(category="skill", jd_term=k, resume_term=k, match_type="section", confidence=1.0)
+                )
+            for k in matched_preferred_raw:
+                matched_evidence.append(
+                    MatchedEvidence(category="skill", jd_term=k, resume_term=k, match_type="section", confidence=0.8)
+                )
+            for k in unmatched_required_raw:
+                section = self._find_section_for_term(k.lower(), jd_sections)
                 missing_evidence.append(
                     MissingEvidence(
-                        category="required_skill",
-                        jd_term=kw,
-                        section=section,
-                        severity="high"
-                        if kw.lower() in [k.lower() for k in required_kw[:5]]
-                        else "medium",
+                        category="required_skill", jd_term=k, section=section,
+                        severity="high" if k.lower() in [s.lower() for s in required_kw[:5]] else "medium",
                     )
                 )
+            for k in unmatched_preferred_raw:
+                missing_evidence.append(
+                    MissingEvidence(category="preferred_skill", jd_term=k)
+                )
+        else:
+            # Compute evidence from scratch
+            resume_lower = resume.raw_text.lower()
+            for section_name in resume_sections:
+                section_text_lower = resume_sections[section_name].lower()
+                for kw in required_kw:
+                    if kw.lower() in section_text_lower:
+                        matched_evidence.append(
+                            MatchedEvidence(category="skill", jd_term=kw, resume_term=kw, match_type="section", confidence=1.0)
+                        )
+                for kw in preferred_kw:
+                    if kw.lower() in section_text_lower:
+                        matched_evidence.append(
+                            MatchedEvidence(category="skill", jd_term=kw, resume_term=kw, match_type="section", confidence=0.8)
+                        )
+
+            matched_all = set(m.jd_term.lower() for m in matched_evidence)
+            resume_skill_lower = [s.lower() for s in resume.skills]
+            for kw in required_kw:
+                if kw.lower() not in matched_all and kw.lower() not in resume_skill_lower:
+                    section = self._find_section_for_term(kw.lower(), jd_sections)
+                    missing_evidence.append(
+                        MissingEvidence(
+                            category="required_skill", jd_term=kw, section=section,
+                            severity="high" if kw.lower() in [k.lower() for k in required_kw[:5]] else "medium",
+                        )
+                    )
 
         # Title match evidence
         if resume_titles and jd.job_title.strip() and title_score > 0:
@@ -213,8 +257,12 @@ class GreenhouseScorer(PlatformScorer):
         flags: list[RiskFlag] = []
 
         # Section coverage: flag sections in JD but missing from resume
-        jd_section_names = self._section.detect_sections(jd.raw_text)
-        resume_section_names = self._section.detect_sections(resume.raw_text)
+        if features is not None:
+            jd_section_names = features.jd_section_names
+            resume_section_names = features.resume_section_names
+        else:
+            jd_section_names = self._section.detect_sections(jd.raw_text)
+            resume_section_names = self._section.detect_sections(resume.raw_text)
         missing_sections = set(jd_section_names) - set(resume_section_names)
         for section_name in missing_sections:
             flags.append(
@@ -227,12 +275,10 @@ class GreenhouseScorer(PlatformScorer):
 
         # Keyword gap
         if self.config.risk_rules.get("keyword_gap", False):
-            matched_req = len([k for k in required_kw if k.lower() in resume_lower])
-            matched_pref = len([k for k in preferred_kw if k.lower() in resume_lower])
             flag = detect_keyword_gap(
-                matched_req,
-                len(required_kw),
-                matched_pref,
+                len(matched_required_raw),
+                total_req,
+                len(matched_preferred_raw),
                 len(preferred_kw),
                 self.config,
             )
@@ -278,7 +324,7 @@ class GreenhouseScorer(PlatformScorer):
                 flags.extend(result)
 
         # Insufficient data
-        if final_score == 0.0 and not sem.score and not title_score:
+        if final_score == 0.0 and semantic_score == 0 and title_score == 0:
             flags.append(
                 RiskFlag(
                     code="insufficient_data",
@@ -288,13 +334,18 @@ class GreenhouseScorer(PlatformScorer):
             )
 
         # Build layer scores for output
-        layer_scores: dict[str, LayerScore] = {"semantic": sem}
+        layer_scores: dict[str, LayerScore] = {
+            "semantic": LayerScore(score=round(semantic_score, 4), details={})
+        }
         for section_key, section_score in section_scores.items():
             layer_scores[section_key] = LayerScore(
                 score=round(section_score, 4), details={}
             )
         if "title" in layers:
-            layer_scores["title"] = jt
+            layer_scores["title"] = LayerScore(
+                score=round(title_score, 4),
+                details={"matched_title": features.best_matched_title if features else resume_titles[0] if resume_titles else ""},
+            )
 
         return PlatformScore(
             platform=self.platform,

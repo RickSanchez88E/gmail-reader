@@ -38,6 +38,7 @@ class Platform(str, Enum):
     TALEO_LEGACY = "taleo_legacy"
     WORKDAY_SEMANTIC = "workday_semantic"
     GREENHOUSE_SCORECARD = "greenhouse_scorecard"
+    QUICK_PROXY = "quick_proxy"
 
 
 @dataclasses.dataclass

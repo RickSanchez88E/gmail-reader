@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+from typing import TYPE_CHECKING
 
 from ats_score.schemas import (
     JobDescription,
@@ -16,6 +17,10 @@ from ats_score.schemas import (
 from ats_score.platforms.base import PlatformScorer
 from ats_score.layers.keyword import ChunkedKeywordScorer
 from ats_score.layers.risk import detect_keyword_gap
+
+if TYPE_CHECKING:
+    from ats_score.pairwise_features import PairwiseFeatures
+
 TALEO_CONFIG = ScorerConfig(
     scorer_version="1.1.0",
     weights={"required": 0.70, "preferred": 0.20, "bm25_chunk": 0.10},
@@ -43,25 +48,36 @@ class TaleoScorer(PlatformScorer):
     def platform(self) -> Platform:
         return Platform.TALEO_LEGACY
 
-    def score(self, resume: Resume, jd: JobDescription) -> PlatformScore:
+    def score(
+        self,
+        resume: Resume,
+        jd: JobDescription,
+        features: PairwiseFeatures | None = None,
+    ) -> PlatformScore:
         required_keywords = list(jd.required_skills)
         preferred_keywords = list(jd.preferred_skills)
 
-        # Step 2: split resume into chunks
-        resume_chunks = self._split_chunks(resume.raw_text)
-
-        # Step 3: BM25 chunk score
-        bm25_chunk_score = self._chunked.score_chunks(resume_chunks, jd.raw_text)
-
-        # Step 6 / Step 4+5: keyword matching and coverage
-        matched_required, unmatched_required = self._match_keywords(required_keywords, resume.raw_text)
-        matched_preferred, unmatched_preferred = self._match_keywords(preferred_keywords, resume.raw_text)
-
-        total_required = len(required_keywords)
-        total_preferred = len(preferred_keywords)
-
-        required_coverage = len(matched_required) / total_required if total_required > 0 else 0.0
-        preferred_coverage = len(matched_preferred) / total_preferred if total_preferred > 0 else 0.0
+        if features is not None:
+            # Lightweight path: read pre-computed features directly
+            required_coverage = features.keyword_overlap_required
+            preferred_coverage = features.keyword_overlap_preferred
+            bm25_chunk_score = features.bm25_chunk_score
+            matched_required = features.matched_required
+            unmatched_required = features.unmatched_required
+            matched_preferred = features.matched_preferred
+            unmatched_preferred = features.unmatched_preferred
+            total_required = len(required_keywords)
+            total_preferred = len(preferred_keywords)
+        else:
+            # Original path: compute internally (backward compat)
+            resume_chunks = self._split_chunks(resume.raw_text)
+            bm25_chunk_score = self._chunked.score_chunks(resume_chunks, jd.raw_text)
+            matched_required, unmatched_required = self._match_keywords(required_keywords, resume.raw_text)
+            matched_preferred, unmatched_preferred = self._match_keywords(preferred_keywords, resume.raw_text)
+            total_required = len(required_keywords)
+            total_preferred = len(preferred_keywords)
+            required_coverage = len(matched_required) / total_required if total_required > 0 else 0.0
+            preferred_coverage = len(matched_preferred) / total_preferred if total_preferred > 0 else 0.0
 
         # Step 7: final score
         raw_score = (
@@ -127,11 +143,9 @@ class TaleoScorer(PlatformScorer):
         )
 
     def _split_chunks(self, text: str) -> list[str]:
-        """Split text into sentence/bullet chunks on newlines."""
         return [line.strip() for line in text.splitlines() if len(line.strip()) >= 3]
 
     def _match_keywords(self, keywords: list[str], resume_text: str) -> tuple[list[str], list[str]]:
-        """Return (matched, unmatched) keyword lists (case-insensitive substring match)."""
         resume_lower = resume_text.lower()
         matched = [k for k in keywords if k.lower() in resume_lower]
         unmatched = [k for k in keywords if k.lower() not in resume_lower]

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from typing import TYPE_CHECKING
 
 from ats_score.layers.jobtitle import JobTitleLayer
 from ats_score.layers.risk import (
@@ -22,6 +23,9 @@ from ats_score.schemas import (
     RiskFlag,
     ScorerConfig,
 )
+
+if TYPE_CHECKING:
+    from ats_score.pairwise_features import PairwiseFeatures
 
 WORKDAY_CONFIG = ScorerConfig(
     scorer_version="1.1.0",
@@ -77,28 +81,52 @@ class WorkdayScorer(PlatformScorer):
     def platform(self) -> Platform:
         return Platform.WORKDAY_SEMANTIC
 
-    def score(self, resume: Resume, jd: JobDescription) -> PlatformScore:
+    def score(
+        self,
+        resume: Resume,
+        jd: JobDescription,
+        features: PairwiseFeatures | None = None,
+    ) -> PlatformScore:
         # 1. Use structured skills
         jd_skills = jd.required_skills
 
-        # 2. Normalize skills
-        jd_normalized = [self._normalize_skill(s) for s in jd_skills]
-        resume_skills_text = resume.skills if resume.skills else self._extract_skills_from_text(resume.raw_text)
-        resume_normalized = [self._normalize_skill(s) for s in resume_skills_text]
-
-        # 3. Skills Jaccard score
-        skills_score = self._jaccard_weighted(set(resume_normalized), set(jd_normalized))
-
-        # 4. Semantic score
-        sem = self._semantic.score(resume.raw_text, jd.raw_text)
-
-        # 5. Title score
-        resume_titles = resume.job_titles or []
-        jt = self._jobtitle.score(resume_titles, jd.job_title)
-
-        # 6. Build layers dict
-        semantic_score = sem.score
-        title_score = jt.score
+        if features is not None:
+            # Lightweight path: read pre-computed features directly
+            skills_score = features.skills_jaccard
+            semantic_score = features.semantic_similarity
+            title_score = features.title_similarity
+            resume_skills_text = resume.skills if resume.skills else features.resume_skills_normalized
+            resume_titles = resume.job_titles or []
+            # Evidence from pre-computed keyword lists
+            matched_required = features.matched_required
+            matched_preferred = features.matched_preferred
+            unmatched_required = features.unmatched_required
+            unmatched_preferred = features.unmatched_preferred
+        else:
+            # Original path: compute internally (backward compat)
+            jd_normalized = [self._normalize_skill(s) for s in jd_skills]
+            resume_skills_text = resume.skills if resume.skills else self._extract_skills_from_text(resume.raw_text)
+            resume_normalized = [self._normalize_skill(s) for s in resume_skills_text]
+            skills_score = self._jaccard_weighted(set(resume_normalized), set(jd_normalized))
+            sem = self._semantic.score(resume.raw_text, jd.raw_text)
+            semantic_score = sem.score
+            resume_titles = resume.job_titles or []
+            jt = self._jobtitle.score(resume_titles, jd.job_title)
+            title_score_raw = jt.score
+            # Evidence from scratch
+            matched_required = []
+            unmatched_required = []
+            matched_preferred = []
+            unmatched_preferred = []
+            resume_skill_set = set(s.lower() for s in resume_skills_text)
+            for jd_skill in jd_skills:
+                if jd_skill.lower() in resume_skill_set or self._normalize_skill(jd_skill) in set(
+                    r.lower() for r in resume_skills_text
+                ):
+                    matched_required.append(jd_skill)
+                else:
+                    unmatched_required.append(jd_skill)
+            title_score = title_score_raw
 
         layers: dict[str, float] = {"semantic": semantic_score}
         if skills_score > 0:
@@ -114,24 +142,28 @@ class WorkdayScorer(PlatformScorer):
         matched_evidence: list[MatchedEvidence] = []
         missing_evidence: list[MissingEvidence] = []
 
-        # Skill matches
-        resume_skill_set = set(s.lower() for s in resume_skills_text)
-        for jd_skill in jd_skills:
-            if jd_skill.lower() in resume_skill_set or self._normalize_skill(jd_skill) in set(
-                r.lower() for r in resume_skills_text
-            ):
+        if features is not None:
+            # Use pre-computed matched/unmatched lists
+            for k in matched_required + matched_preferred:
                 matched_evidence.append(
-                    MatchedEvidence(
-                        category="skill",
-                        jd_term=jd_skill,
-                        resume_term=jd_skill,
-                        match_type="normalized",
+                    MatchedEvidence(category="skill", jd_term=k, resume_term=k, match_type="exact")
+                )
+            for k in unmatched_required:
+                missing_evidence.append(MissingEvidence(category="required_skill", jd_term=k))
+            for k in unmatched_preferred:
+                missing_evidence.append(MissingEvidence(category="preferred_skill", jd_term=k))
+        else:
+            # Compute evidence from scratch
+            resume_skill_set = set(s.lower() for s in resume_skills_text)
+            for jd_skill in jd_skills:
+                if jd_skill.lower() in resume_skill_set or self._normalize_skill(jd_skill) in set(
+                    r.lower() for r in resume_skills_text
+                ):
+                    matched_evidence.append(
+                        MatchedEvidence(category="skill", jd_term=jd_skill, resume_term=jd_skill, match_type="normalized")
                     )
-                )
-            else:
-                missing_evidence.append(
-                    MissingEvidence(category="required_skill", jd_term=jd_skill)
-                )
+                else:
+                    missing_evidence.append(MissingEvidence(category="required_skill", jd_term=jd_skill))
 
         # Title match evidence
         if resume_titles and jd.job_title.strip() and title_score > 0:
@@ -175,11 +207,17 @@ class WorkdayScorer(PlatformScorer):
 
         # Build LayerScore dict for output
         layer_scores: dict[str, LayerScore] = {}
-        layer_scores["semantic"] = sem
+        layer_scores["semantic"] = LayerScore(
+            score=round(semantic_score, 4),
+            details={"model": "bge-base-en-v1.5"},
+        )
         if "skills" in layers:
             layer_scores["skills"] = LayerScore(score=round(skills_score, 4), details={})
         if "title" in layers:
-            layer_scores["title"] = jt
+            layer_scores["title"] = LayerScore(
+                score=round(title_score, 4),
+                details={"matched_title": features.best_matched_title if features else resume_titles[0] if resume_titles else ""},
+            )
 
         return PlatformScore(
             platform=self.platform,
