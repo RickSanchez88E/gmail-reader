@@ -7,6 +7,7 @@ sends only uncached JDs to the LLM endpoint, applies a QA gate, and upserts
 results into ``jobs.jd_structured``.
 """
 
+import hashlib
 import os
 import sys
 import time
@@ -38,21 +39,32 @@ def fetch_existing_cache(
     """Query target table and build cache key → id mapping.
 
     Key is (job_id, jd_hash, schema_version, parser_version).
+    Paginates to handle >1000 rows.
     """
     table = f"{TARGET_SCHEMA}.{TARGET_TABLE}"
+    PAGE_SIZE = 1000
+    all_rows: list[dict] = []
+    offset = 0
     try:
-        resp = (
-            db_client.table(TARGET_TABLE)
-            .select("job_id, jd_hash, schema_version, parser_version, id")
-            .execute()
-        )
+        while True:
+            resp = (
+                db_client.table(TARGET_TABLE)
+                .select("job_id, jd_hash, schema_version, parser_version, id")
+                .range(offset, offset + PAGE_SIZE - 1)
+                .execute()
+            )
+            rows = resp.data or []
+            all_rows.extend(rows)
+            if len(rows) < PAGE_SIZE:
+                break
+            offset += PAGE_SIZE
     except Exception as exc:
         print(f"  WARNING: cannot query {table}: {exc}")
         print(f"  Will attempt to create table on first insert.")
         return {}
 
     cache: dict[tuple[str, str, str, str], str] = {}
-    for row in (resp.data or []):
+    for row in all_rows:
         key = (
             str(row["job_id"]),
             row.get("jd_hash", ""),
@@ -61,6 +73,23 @@ def fetch_existing_cache(
         )
         cache[key] = row["id"]
     return cache
+
+
+def _warn_version_mismatch(
+    cache: dict[tuple[str, str, str, str], str],
+    current_schema: str,
+    current_parser: str,
+) -> None:
+    """Print warning if cache contains rows with older schema/parser versions
+    that will not be matched by the current run."""
+    older: set[tuple[str, str, str]] = set()
+    for (_job_id, jd_hash, schema_ver, parser_ver) in cache:
+        if schema_ver != current_schema or parser_ver != current_parser:
+            older.add((str(_job_id) if _job_id else "", jd_hash or "", schema_ver))
+    if older:
+        print(f"  WARNING: {len(older)} cached rows have older schema_version or parser_version")
+        print(f"  Current: schema_version={current_schema}, parser_version={current_parser}")
+        print(f"  These will be re-parsed and written as new rows.")
 
 
 def upsert_parsed(db_client, result: JDStructured) -> bool:
@@ -108,17 +137,28 @@ def main():
     jobs_client = supabase.schema("jobs")
     target_client = supabase.schema(TARGET_SCHEMA)
 
-    # 2. Fetch jobs with descriptions
+    # 2. Fetch jobs with descriptions (paginated — Supabase defaults to 1000/page)
     print("\n[2] Fetching jobs with descriptions...")
-    jobs_resp = (
-        jobs_client.table("jobs")
-        .select("id, job_title, job_description")
-        .not_.is_("job_description", "null")
-        .order("created_at")
-        .execute()
-    )
+    PAGE_SIZE = 1000
+    all_job_rows: list[dict] = []
+    offset = 0
+    while True:
+        page = (
+            jobs_client.table("jobs")
+            .select("id, job_title, job_description")
+            .not_.is_("job_description", "null")
+            .order("created_at")
+            .range(offset, offset + PAGE_SIZE - 1)
+            .execute()
+        )
+        rows = page.data or []
+        all_job_rows.extend(rows)
+        if len(rows) < PAGE_SIZE:
+            break
+        offset += PAGE_SIZE
+        print(f"  ...fetched {len(all_job_rows)} so far")
     jobs = [
-        j for j in jobs_resp.data
+        j for j in all_job_rows
         if j.get("job_description") and len(j["job_description"].strip()) > 50
     ]
     print(f"  got {len(jobs)} jobs")
@@ -132,11 +172,11 @@ def main():
     cache = fetch_existing_cache(target_client)
     print(f"  cached rows: {len(cache)}")
 
+    _warn_version_mismatch(cache, SCHEMA_VERSION, PARSER_VERSION)
+
     to_parse: list[tuple[str, str]] = []  # (jd_raw, job_id_str)
     cached_count = 0
     for job in jobs:
-        import hashlib
-
         jd_raw = job["job_description"]
         job_id = job["id"]
         jd_hash = hashlib.sha256(jd_raw.encode()).hexdigest()[:16]
@@ -196,12 +236,8 @@ def main():
             progress_callback=_on_progress,
         )
     except KeyboardInterrupt:
-        print("\n  Interrupted. Processing partial results...")
-        # batch_parse returns partial results via callback even on interrupt
-        # (stdlib ThreadPoolExecutor does not support cancel mid-task)
-        parsed_results = []
-        # We need to handle this differently — for now, just exit
-        print("  Use --resume on next run; cached rows will be skipped.")
+        print("\n  Interrupted. In-flight requests may have been lost.")
+        print("  Rerun the script; cached rows will be skipped.")
         sys.exit(1)
 
     elapsed = time.time() - t_start
@@ -241,9 +277,9 @@ def main():
         else:
             upsert_errors += 1
 
-    print(f"  Inserted: {inserted}")
+    print(f"  DB upserts:                    {inserted}")
     if upsert_errors:
-        print(f"  Upsert errors: {upsert_errors}")
+        print(f"  Upsert errors:                 {upsert_errors}")
 
     # 7. Detailed summary
     print(f"\n{'=' * 60}")
@@ -257,7 +293,7 @@ def main():
     print(f"  ├─ Failed QA:                  {status_counts.get('failed_qa', 0)}")
     print(f"  ├─ Failed endpoint:            {status_counts.get('failed_endpoint', 0)}")
     print(f"  └─ Failed schema:              {status_counts.get('failed_schema', 0)}")
-    print(f"  DB upserts:                    {inserted}")
+    print(f"  DB upserts:                    {inserted} (all statuses)")
 
     # QA failure details (first 5)
     if qa_failures:

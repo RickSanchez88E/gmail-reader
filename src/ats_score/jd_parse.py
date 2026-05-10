@@ -6,6 +6,7 @@ import json
 import os
 import re
 import threading
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -489,6 +490,46 @@ def normalize_requirement_to_skills(raw_requirements: list[str]) -> list[str]:
     return atomic
 
 
+_TRANSIENT_EXCEPTIONS: tuple[type[BaseException], ...] = (
+    ConnectionError,
+    TimeoutError,
+    OSError,
+)
+
+_RETRY_MAX = int(os.environ.get("JD_PARSE_RETRY_MAX", "2"))
+_RETRY_BACKOFF_BASE = float(os.environ.get("JD_PARSE_RETRY_BACKOFF", "1.0"))
+
+
+def _request_with_retry(
+    req: urllib.request.Request,
+    timeout: int,
+) -> tuple[int, bytes]:
+    """Send HTTP request with bounded retries for transient failures.
+
+    Only retries on network-level errors and HTTP 5xx.
+    Returns (status, body_bytes).
+    """
+    last_exc: Exception | None = None
+    for attempt in range(_RETRY_MAX + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                body = resp.read()
+                if resp.status < 500:
+                    return (resp.status, body)
+                if attempt < _RETRY_MAX:
+                    time.sleep(_RETRY_BACKOFF_BASE * (2 ** attempt))
+                    continue
+                return (resp.status, body)
+        except _TRANSIENT_EXCEPTIONS as exc:
+            last_exc = exc
+            if attempt < _RETRY_MAX:
+                time.sleep(_RETRY_BACKOFF_BASE * (2 ** attempt))
+                continue
+            raise
+    assert last_exc is not None
+    raise last_exc
+
+
 def _extract_json_from_text(text: str) -> dict | None:
     """Extract a JSON object from LLM response text (handles markdown code blocks
     and trailing chain-of-thought text)."""
@@ -569,19 +610,18 @@ def parse_jd(
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            if resp.status != 200:
-                raw = resp.read().decode("utf-8", errors="replace")
-                return JDStructured(
-                    id=uuid4(),
-                    job_id=uuid4(),
-                    jd_raw=jd_raw,
-                    jd_hash=jd_hash,
-                    parser_version=parser_version,
-                    status="failed_endpoint",
-                    error_detail=f"HTTP {resp.status}: {raw[:200]}",
-                )
-            chat_response = json.loads(resp.read().decode("utf-8"))
+        status, raw_body = _request_with_retry(req, timeout)
+        if status != 200:
+            return JDStructured(
+                id=uuid4(),
+                job_id=uuid4(),
+                jd_raw=jd_raw,
+                jd_hash=jd_hash,
+                parser_version=parser_version,
+                status="failed_endpoint",
+                error_detail=f"HTTP {status}: {raw_body.decode('utf-8', errors='replace')[:200]}",
+            )
+        chat_response = json.loads(raw_body.decode("utf-8"))
     except Exception as exc:
         return JDStructured(
             id=uuid4(),
@@ -590,12 +630,14 @@ def parse_jd(
             jd_hash=jd_hash,
             parser_version=parser_version,
             status="failed_endpoint",
-            error_detail=str(exc),
+            error_detail=f"{type(exc).__name__}: {exc}",
         )
 
-    # Extract content from OpenAI chat format
+    # Check truncation before extracting content
     try:
-        content = chat_response["choices"][0]["message"]["content"]
+        choice = chat_response["choices"][0]
+        finish_reason = choice.get("finish_reason", "unknown")
+        content = choice["message"]["content"]
     except (KeyError, IndexError) as exc:
         return JDStructured(
             id=uuid4(),
@@ -605,6 +647,18 @@ def parse_jd(
             parser_version=parser_version,
             status="failed_schema",
             error_detail=f"unexpected chat response format: {exc}",
+        )
+
+    # Reject truncated responses before attempting JSON parse
+    if finish_reason == "length":
+        return JDStructured(
+            id=uuid4(),
+            job_id=uuid4(),
+            jd_raw=jd_raw,
+            jd_hash=jd_hash,
+            parser_version=parser_version,
+            status="failed_endpoint",
+            error_detail="finish_reason=length: LLM response was truncated",
         )
 
     # Parse JSON from LLM response

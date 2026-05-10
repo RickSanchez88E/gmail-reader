@@ -412,3 +412,187 @@ class TestIdempotencyKey:
         )
         assert first.job_id == second.job_id
         assert first.jd_hash == second.jd_hash
+
+
+class TestFinishReason:
+    """parse_jd must detect truncation via finish_reason."""
+
+    def test_finish_reason_length_returns_non_ok(self):
+        """When finish_reason='length', status must not be 'ok'."""
+        jd_text = "Looking for a Python developer with Django experience" * 3
+        payload = {
+            "choices": [
+                {
+                    "message": {"role": "assistant", "content": '{"job_title": "Dev", "required_skills": ["python'},
+                    "finish_reason": "length",
+                }
+            ],
+            "model": "qwen3-jd-parser.gguf",
+            "object": "chat.completion",
+        }
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = json.dumps(payload).encode()
+        mock_resp.__enter__.return_value = mock_resp
+        mock_resp.status = 200
+
+        with patch("urllib.request.urlopen", return_value=mock_resp):
+            result = parse_jd(jd_text, endpoint="http://test:8091")
+
+        assert result.status != "ok"
+        assert "length" in result.error_detail.lower() or "truncat" in result.error_detail.lower()
+
+    def test_finish_reason_stop_is_ok(self):
+        """When finish_reason='stop' and JSON is valid, status is 'ok'."""
+        jd_text = "Looking for a Python developer with Django experience" * 3
+        payload = {
+            "choices": [
+                {
+                    "message": {"role": "assistant", "content": '{"job_title": "Dev", "required_skills": ["python"]}'},
+                    "finish_reason": "stop",
+                }
+            ],
+            "model": "qwen3-jd-parser.gguf",
+            "object": "chat.completion",
+        }
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = json.dumps(payload).encode()
+        mock_resp.__enter__.return_value = mock_resp
+        mock_resp.status = 200
+
+        with patch("urllib.request.urlopen", return_value=mock_resp):
+            result = parse_jd(jd_text, endpoint="http://test:8091")
+
+        assert result.status == "ok"
+
+    def test_missing_finish_reason_does_not_crash(self):
+        """When finish_reason is absent from response, parse_jd does not crash."""
+        jd_text = "Looking for a Python developer with Django experience" * 3
+        payload = {
+            "choices": [
+                {
+                    "message": {"role": "assistant", "content": '{"job_title": "Dev", "required_skills": ["python"]}'},
+                }
+            ],
+            "model": "qwen3-jd-parser.gguf",
+            "object": "chat.completion",
+        }
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = json.dumps(payload).encode()
+        mock_resp.__enter__.return_value = mock_resp
+        mock_resp.status = 200
+
+        with patch("urllib.request.urlopen", return_value=mock_resp):
+            result = parse_jd(jd_text, endpoint="http://test:8091")
+
+        assert result.status in ("ok", "failed_schema")
+
+
+class TestRetryOnTransientFailure:
+    """parse_jd must retry on transient network/HTTP errors."""
+
+    def test_retries_on_connection_error_then_succeeds(self):
+        """One transient error → retry → success."""
+        attempts = [0]
+
+        def fake_urlopen(req, *args, **kwargs):
+            attempts[0] += 1
+            if attempts[0] == 1:
+                raise ConnectionError("transient failure")
+            payload = {
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": '{"job_title": "Dev", "required_skills": ["python"]}'},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "model": "qwen3-jd-parser.gguf",
+            }
+            mock_resp = MagicMock()
+            mock_resp.read.return_value = json.dumps(payload).encode()
+            mock_resp.__enter__.return_value = mock_resp
+            mock_resp.status = 200
+            return mock_resp
+
+        jd_text = "Looking for a Python developer with Django experience" * 3
+        with patch("urllib.request.urlopen", fake_urlopen):
+            result = parse_jd(jd_text, endpoint="http://test:8091")
+
+        assert result.status == "ok"
+        assert attempts[0] == 2
+
+    def test_exhausts_retries_then_fails(self):
+        """All retries exhausted → failed_endpoint with attempt count."""
+        attempts = [0]
+
+        def fake_urlopen(req, *args, **kwargs):
+            attempts[0] += 1
+            raise ConnectionError(f"failure #{attempts[0]}")
+
+        jd_text = "Looking for a Python developer with Django experience" * 3
+        with patch("urllib.request.urlopen", fake_urlopen):
+            result = parse_jd(jd_text, endpoint="http://test:8091")
+
+        assert result.status == "failed_endpoint"
+        assert "3" in result.error_detail or "attempt" in result.error_detail.lower()
+
+    def test_no_retry_on_schema_failure(self):
+        """JSON parse failure is NOT retried (not transient)."""
+        attempts = [0]
+
+        def fake_urlopen(req, *args, **kwargs):
+            attempts[0] += 1
+            payload = {
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": "not json at all"},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "model": "qwen3-jd-parser.gguf",
+            }
+            mock_resp = MagicMock()
+            mock_resp.read.return_value = json.dumps(payload).encode()
+            mock_resp.__enter__.return_value = mock_resp
+            mock_resp.status = 200
+            return mock_resp
+
+        jd_text = "Looking for a Python developer with Django experience" * 3
+        with patch("urllib.request.urlopen", fake_urlopen):
+            result = parse_jd(jd_text, endpoint="http://test:8091")
+
+        assert result.status == "failed_schema"
+        assert attempts[0] == 1
+
+    def test_retry_on_http_500(self):
+        """HTTP 500 is retried (transient server error)."""
+        attempts = [0]
+
+        def fake_urlopen(req, *args, **kwargs):
+            attempts[0] += 1
+            if attempts[0] < 3:
+                mock_resp = MagicMock()
+                mock_resp.read.return_value = b"Internal Server Error"
+                mock_resp.__enter__.return_value = mock_resp
+                mock_resp.status = 500
+                return mock_resp
+            payload = {
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": '{"job_title": "Dev", "required_skills": ["python"]}'},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "model": "qwen3-jd-parser.gguf",
+            }
+            mock_resp = MagicMock()
+            mock_resp.read.return_value = json.dumps(payload).encode()
+            mock_resp.__enter__.return_value = mock_resp
+            mock_resp.status = 200
+            return mock_resp
+
+        jd_text = "Looking for a Python developer with Django experience" * 3
+        with patch("urllib.request.urlopen", fake_urlopen):
+            result = parse_jd(jd_text, endpoint="http://test:8091")
+
+        assert result.status == "ok"
+        assert attempts[0] == 3

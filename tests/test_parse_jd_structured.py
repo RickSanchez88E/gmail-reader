@@ -89,8 +89,13 @@ class TestCacheKeyIsolation:
                 "id": "id-1",
             },
         ]
+        mock_select = MagicMock()
+        mock_range = MagicMock()
+        mock_range.execute.return_value = fake_resp
+        mock_select.range.return_value = mock_range
+
         mock_client = MagicMock()
-        mock_client.table.return_value.select.return_value.execute.return_value = fake_resp
+        mock_client.table.return_value.select.return_value = mock_select
 
         cache = pjs.fetch_existing_cache(mock_client)
 
@@ -118,8 +123,13 @@ class TestCacheKeyIsolation:
                 "id": "id-1",
             },
         ]
+        mock_select = MagicMock()
+        mock_range = MagicMock()
+        mock_range.execute.return_value = fake_resp
+        mock_select.range.return_value = mock_range
+
         mock_client = MagicMock()
-        mock_client.table.return_value.select.return_value.execute.return_value = fake_resp
+        mock_client.table.return_value.select.return_value = mock_select
 
         cache = pjs.fetch_existing_cache(mock_client)
 
@@ -139,6 +149,7 @@ class TestBatchParseParameter:
         monkeypatch.setenv("SUPABASE_KEY", "test-key")
         monkeypatch.setenv("JD_PARSE_ENDPOINT", "http://test:8091")
         monkeypatch.setenv("JD_PARSE_PARSER_VERSION", "2")
+        monkeypatch.setenv("JD_PARSE_SCHEMA", "other_schema")
 
         import scripts.parse_jd_structured as pjs
 
@@ -158,11 +169,13 @@ class TestBatchParseParameter:
                 "job_description": "Strong Python experience required." * 5,
             },
         ]
-        mock_jobs.table.return_value.select.return_value.not_.is_.return_value.order.return_value.execute.return_value = fake_jobs_resp
+        mock_jobs.table.return_value.select.return_value.not_.is_.return_value.order.return_value.range.return_value.execute.return_value = fake_jobs_resp
 
         fake_cache_resp = MagicMock()
         fake_cache_resp.data = []
-        mock_target.table.return_value.select.return_value.execute.return_value = fake_cache_resp
+        mock_target.table.return_value.select.return_value.range.return_value.execute.return_value = fake_cache_resp
+
+        monkeypatch.setenv("JD_PARSE_SCHEMA", "other_schema")
 
         # Patch create_client
         mock_supabase = MagicMock()
@@ -277,6 +290,7 @@ class TestJDParserLimit:
         monkeypatch.setenv("SUPABASE_KEY", "test-key")
         monkeypatch.setenv("JD_PARSE_ENDPOINT", "http://test:8091")
         monkeypatch.setenv("JD_PARSE_LIMIT", "2")
+        monkeypatch.setenv("JD_PARSE_SCHEMA", "other_schema")  # avoid schema collision
 
         import scripts.parse_jd_structured as pjs
 
@@ -295,11 +309,16 @@ class TestJDParserLimit:
             }
             for i in range(5)
         ]
-        mock_jobs.table.return_value.select.return_value.not_.is_.return_value.order.return_value.execute.return_value = fake_jobs_resp
+        mock_jobs.table.return_value.select.return_value.not_.is_.return_value.order.return_value.range.return_value.execute.return_value = fake_jobs_resp
 
         fake_cache_resp = MagicMock()
         fake_cache_resp.data = []  # no cache
-        mock_target.table.return_value.select.return_value.execute.return_value = fake_cache_resp
+        mock_target = MagicMock()
+        mock_target_table = MagicMock()
+        mock_target_range = MagicMock()
+        mock_target_range.execute.return_value = fake_cache_resp
+        mock_target_table.range.return_value = mock_target_range
+        mock_target.table.return_value.select.return_value = mock_target_table
 
         mock_supabase = MagicMock()
         mock_supabase.schema.side_effect = lambda name: mock_jobs if name == "jobs" else mock_target
@@ -313,3 +332,207 @@ class TestJDParserLimit:
                 call_args = mock_batch.call_args
                 jobs_arg = call_args[0][0] if call_args[0] else call_args.kwargs.get("jobs", [])
                 assert len(jobs_arg) == 2
+
+
+class TestCachePagination:
+    """fetch_existing_cache must paginate to load all rows beyond 1000."""
+
+    def test_fetches_all_rows_beyond_1000(self, monkeypatch):
+        """With 2120 rows, fetch_existing_cache returns all 2120, not just 1000."""
+        monkeypatch.setenv("SUPABASE_URL", "http://test")
+        monkeypatch.setenv("SUPABASE_KEY", "test-key")
+        monkeypatch.setenv("JD_PARSE_ENDPOINT", "http://test:8091")
+
+        import scripts.parse_jd_structured as pjs
+        importlib.reload(pjs)
+
+        all_rows = [
+            {
+                "job_id": str(uuid4()),
+                "jd_hash": f"hash{i:04d}",
+                "schema_version": "1",
+                "parser_version": "2",
+                "id": f"id-{i}",
+            }
+            for i in range(2120)
+        ]
+
+        call_count = [0]
+
+        def fake_execute():
+            call_count[0] += 1
+            page_num = call_count[0]
+            start = (page_num - 1) * 1000
+            end = min(start + 1000, len(all_rows))
+            page_data = all_rows[start:end]
+            fake_resp = MagicMock()
+            fake_resp.data = page_data
+            return fake_resp
+
+        mock_select = MagicMock()
+        mock_range = MagicMock()
+        mock_range.execute.side_effect = fake_execute
+        mock_select.range.return_value = mock_range
+
+        mock_client = MagicMock()
+        mock_client.table.return_value.select.return_value = mock_select
+
+        cache = pjs.fetch_existing_cache(mock_client)
+
+        assert len(cache) == 2120
+        assert call_count[0] == 3
+
+    def test_single_page_when_under_1000(self, monkeypatch):
+        """With fewer than 1000 rows, only 1 page is fetched."""
+        monkeypatch.setenv("SUPABASE_URL", "http://test")
+        monkeypatch.setenv("SUPABASE_KEY", "test-key")
+        monkeypatch.setenv("JD_PARSE_ENDPOINT", "http://test:8091")
+
+        import scripts.parse_jd_structured as pjs
+        importlib.reload(pjs)
+
+        rows = [
+            {
+                "job_id": str(uuid4()),
+                "jd_hash": f"hash{i:04d}",
+                "schema_version": "1",
+                "parser_version": "2",
+                "id": f"id-{i}",
+            }
+            for i in range(500)
+        ]
+
+        fake_resp = MagicMock()
+        fake_resp.data = rows
+
+        mock_select = MagicMock()
+        mock_range = MagicMock()
+        mock_range.execute.return_value = fake_resp
+        mock_select.range.return_value = mock_range
+
+        mock_client = MagicMock()
+        mock_client.table.return_value.select.return_value = mock_select
+
+        cache = pjs.fetch_existing_cache(mock_client)
+
+        assert len(cache) == 500
+
+
+class TestVersionMismatchWarning:
+    """Option A: warn when older parser_version rows exist for same (job_id, jd_hash)."""
+
+    def test_warns_when_older_version_exists(self, monkeypatch, capsys):
+        """When DB has parser_version='1' but script uses '2', print warning."""
+        monkeypatch.setenv("SUPABASE_URL", "http://test")
+        monkeypatch.setenv("SUPABASE_KEY", "test-key")
+        monkeypatch.setenv("JD_PARSE_ENDPOINT", "http://test:8091")
+        monkeypatch.setenv("JD_PARSE_PARSER_VERSION", "2")
+
+        import scripts.parse_jd_structured as pjs
+        importlib.reload(pjs)
+
+        cache = {
+            ("job-1", "abc123", "1", "1"): "id-1",
+            ("job-2", "def456", "1", "1"): "id-2",
+        }
+
+        pjs._warn_version_mismatch(cache, pjs.SCHEMA_VERSION, pjs.PARSER_VERSION)
+        captured = capsys.readouterr()
+
+        assert "older version" in captured.out.lower() or "parser_version" in captured.out.lower()
+
+    def test_no_warning_when_versions_match(self, monkeypatch, capsys):
+        """When all cached rows match current versions, no warning."""
+        monkeypatch.setenv("SUPABASE_URL", "http://test")
+        monkeypatch.setenv("SUPABASE_KEY", "test-key")
+        monkeypatch.setenv("JD_PARSE_ENDPOINT", "http://test:8091")
+        monkeypatch.setenv("JD_PARSE_PARSER_VERSION", "2")
+
+        import scripts.parse_jd_structured as pjs
+        importlib.reload(pjs)
+
+        cache = {
+            ("job-1", "abc123", "1", "2"): "id-1",
+        }
+
+        pjs._warn_version_mismatch(cache, pjs.SCHEMA_VERSION, pjs.PARSER_VERSION)
+        captured = capsys.readouterr()
+
+        assert captured.out.strip() == ""
+
+
+class TestResumeMessaging:
+    """--resume dead code must be removed."""
+
+    def test_no_resume_flag_reference(self):
+        """No reference to --resume in the script source."""
+        import scripts.parse_jd_structured as pjs
+
+        source = __import__("inspect").getsource(pjs)
+        assert "--resume" not in source
+
+
+class TestOutputMetrics:
+    """Summary counters must be unambiguous."""
+
+    def test_summary_labels_distinct(self, monkeypatch, capsys):
+        """Summary prints separate counts for ok vs failed vs db_upserts."""
+        monkeypatch.setenv("SUPABASE_URL", "http://test")
+        monkeypatch.setenv("SUPABASE_KEY", "test-key")
+        monkeypatch.setenv("JD_PARSE_ENDPOINT", "http://test:8091")
+        monkeypatch.setenv("JD_PARSE_PARSER_VERSION", "2")
+        monkeypatch.setenv("JD_PARSE_SCHEMA", "other_schema")  # avoid schema collision
+
+        import scripts.parse_jd_structured as pjs
+        importlib.reload(pjs)
+
+        job_id = str(uuid4())
+
+        mock_jobs = MagicMock()
+        fake_jobs_resp = MagicMock()
+        fake_jobs_resp.data = [
+            {
+                "id": job_id,
+                "job_title": "Dev",
+                "job_description": "Python dev " * 10,
+            },
+        ]
+        mock_jobs.table.return_value.select.return_value.not_.is_.return_value.order.return_value.range.return_value.execute.return_value = fake_jobs_resp
+
+        fake_cache_resp = MagicMock()
+        fake_cache_resp.data = []
+
+        mock_target = MagicMock()
+        mock_target_table = MagicMock()
+        mock_target_range = MagicMock()
+        mock_target_range.execute.return_value = fake_cache_resp
+        mock_target_table.range.return_value = mock_target_range
+        mock_target.table.return_value.select.return_value = mock_target_table
+        mock_target.table.return_value.upsert.return_value.execute.return_value = MagicMock()
+
+        mock_supabase = MagicMock()
+        mock_supabase.schema.side_effect = lambda name: mock_jobs if name == "jobs" else mock_target
+
+        from ats_score.jd_parse import JDStructured
+
+        fake_result = JDStructured(
+            id=uuid4(),
+            job_id=uuid4(),
+            job_title="Dev",
+            required_skills=["python"],
+            jd_raw="Python dev " * 10,
+            jd_hash="abc123",
+            status="failed_qa",
+            error_detail="QA failure test",
+        )
+
+        with patch("scripts.parse_jd_structured.create_client", return_value=mock_supabase):
+            with patch.object(pjs, "batch_parse") as mock_batch:
+                mock_batch.return_value = [fake_result]
+                pjs.main()
+
+        captured = capsys.readouterr()
+
+        assert "Parsed OK" in captured.out
+        assert "DB upserts" in captured.out
+        assert "all statuses" in captured.out
